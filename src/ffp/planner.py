@@ -40,6 +40,8 @@ class Candidate:
     t_join_j: float
     detour_min_i: float  # extra flight time vs. direct (minutes)
     detour_min_j: float
+    J: tuple | None = None  # join point (planar km), for visualisation
+    S: tuple | None = None  # split point
 
 
 def candidate_pairs(df, p: Params) -> list[Candidate]:
@@ -95,7 +97,8 @@ def candidate_pairs(df, p: Params) -> list[Candidate]:
         out.append(Candidate(
             i, j, l == i, float(sk), float(fail),
             np.linalg.norm(O[i] - Jk) / p.speed_kmpm, np.linalg.norm(O[j] - Jk) / p.speed_kmpm,
-            (path[i] - dist[i]) / p.speed_kmpm, (path[j] - dist[j]) / p.speed_kmpm))
+            (path[i] - dist[i]) / p.speed_kmpm, (path[j] - dist[j]) / p.speed_kmpm,
+            tuple(map(float, Jk)), tuple(map(float, Sk))))
     return out
 
 

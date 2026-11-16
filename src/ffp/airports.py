@@ -41,3 +41,9 @@ def project(lat: float, lon: float) -> np.ndarray:
 
 
 XY = {code: project(*ll) for code, ll in AIRPORTS.items()}
+
+
+def unproject(xy) -> tuple[float, float]:
+    """Planar (x, y) in km -> (lat, lon) in degrees (inverse of ``project``)."""
+    x, y = float(xy[0]), float(xy[1])
+    return float(np.rad2deg(y / R_EARTH)), float(np.rad2deg(x / (R_EARTH * np.cos(LAT0))))

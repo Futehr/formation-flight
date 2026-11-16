@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Formation-flight pairing dashboard</title>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/chart.umd.min.js"></script>
+<style>
+  :root { --bg:#f6f5f1; --card:#ffffff; --ink:#1f1e1b; --muted:#6b6a63; --line:#e3e1d9;
+          --accent:#185FA5; --ok:#1D9E75; --bad:#D85A30; --lead:#534AB7; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:14px 22px; border-bottom:1px solid var(--line); background:var(--card); display:flex; align-items:baseline; gap:16px; flex-wrap:wrap; }
+  header h1 { font-size:18px; font-weight:600; margin:0; }
+  header span { color:var(--muted); font-size:13px; }
+  .layout { display:grid; grid-template-columns:290px 1fr; min-height:calc(100vh - 56px); }
+  aside { background:var(--card); border-right:1px solid var(--line); padding:16px 18px; overflow-y:auto; }
+  aside h3 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:18px 0 8px; }
+  aside h3:first-child { margin-top:0; }
+  label { display:block; font-size:13px; margin:8px 0 3px; }
+  label .u { color:var(--muted); font-size:12px; }
+  select, input[type=number] { width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; background:#fff; }
+  .rng { display:flex; align-items:center; gap:8px; }
+  .rng input[type=range] { flex:1; }
+  .rng output { min-width:52px; text-align:right; font-variant-numeric:tabular-nums; font-size:13px; }
+  .hint { font-size:12px; color:var(--muted); margin:4px 0 0; }
+  button { font:inherit; padding:8px 12px; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
+  button.secondary { background:#fff; color:var(--accent); }
+  button:disabled { opacity:.5; cursor:wait; }
+  .btnrow { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  main { padding:16px 22px; overflow-x:hidden; }
+  .tabs { display:flex; gap:4px; border-bottom:1px solid var(--line); margin-bottom:16px; }
+  .tab { padding:8px 14px; cursor:pointer; border:none; background:none; color:var(--muted); border-bottom:2px solid transparent; border-radius:0; }
+  .tab.active { color:var(--ink); border-bottom-color:var(--accent); }
+  .panel { display:none; } .panel.active { display:block; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-bottom:14px; }
+  .kpi { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .kpi .l { font-size:12px; color:var(--muted); }
+  .kpi .v { font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .kpi .s { font-size:12px; color:var(--muted); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:14px; }
+  .card h2 { font-size:15px; margin:0 0 4px; font-weight:600; }
+  .card p.sub { margin:0 0 10px; color:var(--muted); font-size:13px; }
+  #map { height:460px; border-radius:8px; }
+  .legend { display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-top:8px; }
+  .sw { display:inline-block; width:22px; height:4px; vertical-align:middle; margin-right:5px; border-radius:2px; }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; font-variant-numeric:tabular-nums; }
+  th, td { padding:5px 7px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
+  th { color:var(--muted); font-weight:500; position:sticky; top:0; background:var(--card); cursor:pointer; }
+  th:first-child, td:first-child, th.l, td.l { text-align:left; }
+  tbody tr:hover { background:#f2f1ec; }
+  tr.sel { background:#e6f1fb !important; }
+  .scroll { max-height:380px; overflow:auto; }
+  .ok { color:var(--ok); font-weight:600; } .bad { color:var(--bad); font-weight:600; }
+  .status { font-size:12.5px; padding:8px 10px; border-radius:6px; margin-bottom:12px; display:none; }
+  .status.err { display:block; background:#fcebeb; color:#a32d2d; }
+  .status.busy { display:block; background:#e6f1fb; color:#0c447c; }
+  .grid2 { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; }
+  .grid2 > * { min-width:0; }
+  .chartbox { position:relative; height:320px; }
+  .detail { font-size:13px; line-height:1.7; }
+  .detail b { font-weight:600; }
+  @media (max-width:1000px) { .layout { grid-template-columns:1fr; } .grid2 { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Formation-flight pairing dashboard</h1>
+  <span>AI &amp; Decision Making, P28: delay prediction → convex join/split → matching</span>
+  <span id="conn">connecting…</span>
+</header>
+<div class="layout">
+<aside>
+  <h3>Day</h3>
+  <label>Day (random seed) <span class="u">· 1000–1039 are the evaluation days</span></label>
+  <input type="number" id="seed" value="1000" min="0" step="1">
+  <label>Flights per day</label>
+  <input type="number" id="n_flights" value="80" min="4" max="200" step="2">
+
+  <h3>Prediction</h3>
+  <label>Delay predictor</label>
+  <select id="model"></select>
+  <label>Planner</label>
+  <select id="mode">
+    <option value="expected">Expected value (uncertainty-aware)</option>
+    <option value="deterministic">Deterministic (trusts the forecast)</option>
+    <option value="oracle">Oracle (true delays, upper bound)</option>
+  </select>
+  <p class="hint" id="modehint"></p>
+  <label>Matching</label>
+  <select id="matcher">
+    <option value="milp">Exact MILP (HiGHS)</option>
+    <option value="networkx">Exact blossom (networkx)</option>
+    <option value="greedy">Greedy heuristic</option>
+  </select>
+
+  <h3>Model parameters</h3>
+  <label>Formation benefit η <span class="u">· follower fuel reduction</span></label>
+  <div class="rng"><input type="range" id="eta" min="0.01" max="0.15" step="0.01" value="0.07"><output data-for="eta" data-fmt="pct"></output></div>
+  <label>Sync tolerance τ <span class="u">· min absorbable en route</span></label>
+  <div class="rng"><input type="range" id="sync_tol" min="1" max="30" step="1" value="10"><output data-for="sync_tol" data-unit=" min"></output></div>
+  <label>Failure penalty π <span class="u">· kg per failed rendezvous</span></label>
+  <div class="rng"><input type="range" id="fail_penalty" min="0" max="10000" step="250" value="0"><output data-for="fail_penalty" data-unit=" kg"></output></div>
+  <label>Max extra delay <span class="u">· hold + detour per flight</span></label>
+  <div class="rng"><input type="range" id="max_delay" min="5" max="120" step="5" value="55"><output data-for="max_delay" data-unit=" min"></output></div>
+  <label>Max ground hold</label>
+  <div class="rng"><input type="range" id="max_hold" min="0" max="120" step="5" value="40"><output data-for="max_hold" data-unit=" min"></output></div>
+  <label>Max detour δ <span class="u">· vs. direct distance</span></label>
+  <div class="rng"><input type="range" id="max_detour" min="0.01" max="0.20" step="0.01" value="0.08"><output data-for="max_detour" data-fmt="pct"></output></div>
+  <label>Risk aversion λ <span class="u">· expected planner only</span></label>
+  <div class="rng"><input type="range" id="risk_aversion" min="0" max="1" step="0.05" value="0"><output data-for="risk_aversion"></output></div>
+
+  <div class="btnrow">
+    <button id="run">Plan this day</button>
+    <button class="secondary" id="reset">Reset defaults</button>
+  </div>
+  <p class="hint">Plans re-solve automatically when you change a control.</p>
+
+  <h3>Export</h3>
+  <div class="btnrow">
+    <button class="secondary" id="exjson">Plan (JSON)</button>
+    <button class="secondary" id="excsv">Pairs (CSV)</button>
+  </div>
+</aside>
+
+<main>
+  <div class="tabs">
+    <button class="tab active" data-p="plan">Plan a day</button>
+    <button class="tab" data-p="compare">Compare planners</button>
+    <button class="tab" data-p="results">Experiment results</button>
+    <button class="tab" data-p="verify">Verification</button>
+  </div>
+  <div id="status" class="status"></div>
+
+  <section class="panel active" id="p-plan">
+    <div class="kpis" id="kpis"></div>
+    <div class="card">
+      <h2>Formations flown on this day</h2>
+      <p class="sub">Click a pair on the map or in the table for details. Lines are drawn between the optimal join (J) and split (S) points.</p>
+      <div id="map"></div>
+      <div class="legend">
+        <span><i class="sw" style="background:var(--ok)"></i>shared segment, rendezvous succeeded</span>
+        <span><i class="sw" style="background:var(--bad)"></i>shared segment, rendezvous failed</span>
+        <span><i class="sw" style="background:#888;height:2px"></i>solo legs to J / from S</span>
+        <span><label style="display:inline;margin:0"><input type="checkbox" id="showSolo"> show unpaired flights</label></span>
+        <span><label style="display:inline;margin:0">direction <select id="dir" style="width:auto;padding:2px 4px"><option value="all">both</option><option value="W">westbound</option><option value="E">eastbound</option></select></label></span>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h2>Planned pairs</h2>
+        <p class="sub">Mismatch m = (ε<sub>i</sub>−ε̂<sub>i</sub>) − (ε<sub>j</sub>−ε̂<sub>j</sub>); success if |m| ≤ τ.</p>
+        <div class="scroll"><table id="pairs"></table></div>
+      </div>
+      <div class="card">
+        <h2>Selected pair</h2>
+        <div class="detail" id="detail"><span class="hint">Select a pair.</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Flights on this day</h2>
+      <p class="sub">Predicted vs. true departure delay (minutes) for the chosen predictor.</p>
+      <div class="scroll"><table id="flights"></table></div>
+    </div>
+  </section>
+
+  <section class="panel" id="p-compare">
+    <div class="card">
+      <h2>All predictors × planners on the same day</h2>
+      <p class="sub">Uses the day and parameters from the left panel. Same flights, same true delays, so differences are due only to the forecast and the planner.</p>
+      <button id="runcmp">Run comparison</button>
+      <div class="chartbox" style="height:380px;margin-top:12px"><canvas id="cmpChart"></canvas></div>
+      <div class="scroll" style="margin-top:12px"><table id="cmpTable"></table></div>
+    </div>
+  </section>
+
+  <section class="panel" id="p-results">
+    <div class="grid2">
+      <div class="card"><h2>E2: realised saving over 40 days</h2><p class="sub">Mean ± 95% CI, 80 flights per day.</p><div class="chartbox"><canvas id="e2Chart"></canvas></div></div>
+      <div class="card"><h2>E3: when does uncertainty-awareness pay?</h2><p class="sub">Realised saving vs. failure penalty.</p><div class="chartbox"><canvas id="e3fp"></canvas></div></div>
+      <div class="card"><h2>E3: fuel–delay trade-off</h2><p class="sub">Each point is a max-delay limit (expected planner).</p><div class="chartbox"><canvas id="e3par"></canvas></div></div>
+      <div class="card"><h2>E3: sync tolerance τ</h2><p class="sub">Realised saving, deterministic vs expected.</p><div class="chartbox"><canvas id="e3tol"></canvas></div></div>
+    </div>
+    <div class="card"><h2>E1: prediction accuracy vs. decision-aware metric</h2><div class="scroll"><table id="e1"></table></div></div>
+    <div class="grid2">
+      <div class="card"><h2>E4: join/split solvers</h2><div class="scroll"><table id="e4a"></table></div></div>
+      <div class="card"><h2>E4: matching algorithms</h2><div class="scroll"><table id="e4b"></table></div></div>
+    </div>
+    <div class="card"><h2>E5: choosing the forecast quantile by decision vs. by RMSE</h2><div class="scroll"><table id="e5"></table></div></div>
+  </section>
+
+  <section class="panel" id="p-verify">
+    <div class="card">
+      <h2>Live numerical checks</h2>
+      <p class="sub">Computed now by the Python service against closed-form or known answers.</p>
+      <button id="runver">Run checks</button>
+      <div style="margin-top:12px"><table id="ver"></table></div>
+    </div>
+  </section>
+</main>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const PARAMS = ["eta","sync_tol","fail_penalty","max_delay","max_hold","max_detour","risk_aversion"];
+const DEFAULTS = {seed:1000,n_flights:80,model:"GBM (absolute loss)",mode:"expected",matcher:"milp",
+  eta:0.07,sync_tol:10,fail_penalty:0,max_delay:55,max_hold:40,max_detour:0.08,risk_aversion:0};
+let lastPlan = null, reqId = 0, charts = {}, selected = null, debounce = null;
+const fmt = (x, d=1) => x == null || Number.isNaN(x) ? "–" : Number(x).toLocaleString("en-US",{maximumFractionDigits:d,minimumFractionDigits:d});
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function status(msg, kind) { const s = $("status"); s.className = "status " + (kind||""); s.textContent = msg || ""; }
+async function api(path) {
+  const r = await fetch(path); const j = await r.json();
+  if (!r.ok || j.error) throw new Error(j.error || r.statusText);
+  return j;
+}
+function query() {
+  const q = new URLSearchParams();
+  ["seed","n_flights","model","mode","matcher",...PARAMS].forEach(k => q.set(k, $(k).value));
+  return q.toString();
+}
+function syncOutputs() {
+  document.querySelectorAll("output[data-for]").forEach(o => {
+    const v = parseFloat($(o.dataset.for).value);
+    o.textContent = o.dataset.fmt === "pct" ? (v*100).toFixed(0) + " %" : v + (o.dataset.unit || "");
+  });
+  const m = $("mode").value;
+  $("modehint").textContent = {expected:"Values each pair by its expected realised saving under the forecast's error distribution.",
+    deterministic:"Assumes the forecast is exact: every planned rendezvous is valued at its full saving.",
+    oracle:"Plans with the true delays. This is the best achievable result, for reference."}[m];
+  $("model").disabled = m === "oracle";
+}
+
+// ---------- map ----------
+const map = L.map("map", {worldCopyJump:false}).setView([45, -40], 3);
+L.tileLayer("https://{s}.basemap.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
+  {attribution:"© OpenStreetMap contributors © CARTO", maxZoom:8}).addTo(map);
+const layer = L.layerGroup().addTo(map), apLayer = L.layerGroup().addTo(map);
+let pairLines = {};
+
+function drawAirports(meta) {
+  apLayer.clearLayers();
+  for (const [code, a] of Object.entries(meta.airports)) {
+    L.circleMarker(a.latlon, {radius: 3 + 5*a.congestion, color:"#444", weight:1, fillColor:"#fff", fillOpacity:1})
+      .bindTooltip(`${code} · congestion ${a.congestion}`).addTo(apLayer);
+    L.marker(a.latlon, {icon: L.divIcon({className:"", html:`<div style="font-size:11px;color:#444;transform:translate(8px,-6px)">${code}</div>`})}).addTo(apLayer);
+  }
+}
+function drawPlan(d) {
+  layer.clearLayers(); pairLines = {};
+  const dir = $("dir").value, F = d.flights;
+  if ($("showSolo").checked) F.filter(f => !f.paired && (dir==="all"||f.direction===dir)).forEach(f =>
+    L.polyline([f.o, f.d], {color:"#999", weight:1, dashArray:"3 4", opacity:.6}).addTo(layer));
+  d.pairs.forEach((p, k) => {
+    const L1 = F[p.leader], F1 = F[p.follower];
+    if (dir !== "all" && L1.direction !== dir) return;
+    const col = p.success ? "#1D9E75" : "#D85A30";
+    const g = L.featureGroup([
+      L.polyline([L1.o, p.J], {color:"#888", weight:1.2}), L.polyline([F1.o, p.J], {color:"#888", weight:1.2}),
+      L.polyline([p.S, L1.d], {color:"#888", weight:1.2}), L.polyline([p.S, F1.d], {color:"#888", weight:1.2}),
+      L.polyline([p.J, p.S], {color:col, weight:4, opacity:.85}),
+      L.circleMarker(p.J, {radius:3, color:col, fillOpacity:1}), L.circleMarker(p.S, {radius:3, color:col, fillOpacity:1}),
+    ]).bindTooltip(`${L1.origin}→${L1.dest} + ${F1.origin}→${F1.dest}`).on("click", () => selectPair(k)).addTo(layer);
+    pairLines[k] = g;
+  });
+}
+
+// ---------- plan rendering ----------
+function renderKPIs(d) {
+  const s = d.summary, o = d.oracle;
+  const cards = [
+    ["Realised fuel saving", fmt(s.saving_pct,2) + " %", fmt(s.saving_kg/1000,1) + " t of " + fmt(s.solo_fuel_kg/1000,0) + " t"],
+    ["Oracle (perfect delays)", fmt(o.saving_pct,2) + " %", "gap " + fmt(o.saving_pct - s.saving_pct,2) + " pp"],
+    ["Planned vs realised", fmt(s.planned_value_kg/1000,1) + " t", "planner promised; got " + fmt(s.saving_kg/1000,1) + " t"],
+    ["Formations", s.n_pairs, fmt(100*(s.success_rate||0),0) + " % met up"],
+    ["Extra delay (paired)", fmt(s.mean_extra_delay_paired,1) + " min", "hold + detour, mean"],
+    ["Pairs considered", s.feasible_edges, s.candidates + " geometric candidates · " + d.elapsed_s + " s"],
+  ];
+  $("kpis").innerHTML = cards.map(([l,v,sub]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`).join("");
+}
+function table(el, cols, rows, onclick) {
+  el.innerHTML = `<thead><tr>${cols.map(c => `<th class="${c.l?'l':''}">${c.h}</th>`).join("")}</tr></thead><tbody>` +
+    rows.map((r,k) => `<tr data-k="${k}">${cols.map(c => `<td class="${c.l?'l':''}">${c.f(r)}</td>`).join("")}</tr>`).join("") + "</tbody>";
+  if (onclick) el.querySelectorAll("tbody tr").forEach(tr => tr.onclick = () => onclick(+tr.dataset.k));
+  el.querySelectorAll("th").forEach((th, ci) => th.onclick = () => {
+    const tb = el.tBodies[0], rs = [...tb.rows], asc = th.dataset.asc !== "1"; th.dataset.asc = asc ? "1" : "0";
+    rs.sort((a,b) => { const x = a.cells[ci].textContent, y = b.cells[ci].textContent, nx = parseFloat(x.replace(/,/g,"")), ny = parseFloat(y.replace(/,/g,""));
+      const c = (!isNaN(nx) && !isNaN(ny)) ? nx - ny : x.localeCompare(y); return asc ? c : -c; });
+    rs.forEach(r => tb.appendChild(r));
+  });
+}
+function renderPlan(d) {
+  renderKPIs(d); drawPlan(d); const F = d.flights;
+  const rt = f => `${f.origin}→${f.dest}`;
+  table($("pairs"), [
+    {h:"Leader", l:1, f:p => rt(F[p.leader])}, {h:"Follower", l:1, f:p => rt(F[p.follower])},
+    {h:"Value kg", f:p => fmt(p.value_kg,0)}, {h:"Hold min", f:p => fmt(Math.max(p.hold_i,p.hold_j),1)},
+    {h:"m min", f:p => fmt(p.mismatch_min,1)},
+    {h:"Result", f:p => p.success ? '<span class="ok">met</span>' : '<span class="bad">missed</span>'},
+    {h:"Realised kg", f:p => fmt(p.realised_kg,0)},
+  ], d.pairs, selectPair);
+  table($("flights"), [
+    {h:"#", f:f => f.id}, {h:"Route", l:1, f:rt}, {h:"Dir", l:1, f:f => f.direction}, {h:"Aircraft", l:1, f:f => f.aircraft},
+    {h:"Airline", l:1, f:f => f.airline}, {h:"Sched +min", f:f => fmt(f.sched_min,0)}, {h:"Weather", f:f => fmt(f.weather,2)},
+    {h:"Pred. delay", f:f => fmt(f.pred_delay,1)}, {h:"True delay", f:f => fmt(f.true_delay,1)},
+    {h:"Error", f:f => fmt(f.true_delay - f.pred_delay,1)}, {h:"Paired", l:1, f:f => f.paired ? "yes" : ""},
+  ], F);
+  selected = null; $("detail").innerHTML = '<span class="hint">Select a pair.</span>';
+}
+function selectPair(k) {
+  if (!lastPlan) return; selected = k;
+  const p = lastPlan.pairs[k], F = lastPlan.flights, L1 = F[p.leader], F1 = F[p.follower], P = lastPlan.params;
+  document.querySelectorAll("#pairs tbody tr").forEach(tr => tr.classList.toggle("sel", +tr.dataset.k === k));
+  if (pairLines[k]) map.fitBounds(pairLines[k].getBounds(), {padding:[40,40], maxZoom:5});
+  const holdTxt = p.hold_i > 0 ? `${F[p.i].origin}→${F[p.i].dest} holds ${fmt(p.hold_i,1)} min` :
+                  p.hold_j > 0 ? `${F[p.j].origin}→${F[p.j].dest} holds ${fmt(p.hold_j,1)} min` : "no hold needed";
+  $("detail").innerHTML = `
+    <b>Leader:</b> ${L1.origin}→${L1.dest} (${L1.aircraft}, ${L1.airline})<br>
+    <b>Follower:</b> ${F1.origin}→${F1.dest} (${F1.aircraft}, ${F1.airline})<br>
+    <b>Join J:</b> ${p.J[0].toFixed(2)}°, ${p.J[1].toFixed(2)}° · <b>Split S:</b> ${p.S[0].toFixed(2)}°, ${p.S[1].toFixed(2)}°<br>
+    <b>Saving if rendezvous succeeds:</b> ${fmt(p.saving_if_ok_kg,0)} kg · <b>loss if it fails:</b> ${fmt(p.fail_loss_kg,0)} kg${P.fail_penalty ? " + " + P.fail_penalty + " kg penalty" : ""}<br>
+    <b>Planner's value:</b> ${fmt(p.value_kg,0)} kg (${P.mode})<br>
+    <b>Ground hold:</b> ${holdTxt}<br>
+    <b>Forecast errors:</b> ${L1.origin} ${fmt(L1.true_delay-L1.pred_delay,1)} min, ${F1.origin} ${fmt(F1.true_delay-F1.pred_delay,1)} min<br>
+    <b>Mismatch at J:</b> ${fmt(p.mismatch_min,1)} min vs tolerance ${P.sync_tol} min →
+      ${p.success ? '<span class="ok">formation flown</span>' : '<span class="bad">rendezvous missed</span>'}<br>
+    <b>Realised saving:</b> ${fmt(p.realised_kg,0)} kg`;
+}
+async function runPlan() {
+  const id = ++reqId; status("Solving…", "busy"); $("run").disabled = true;
+  try {
+    const d = await api("/api/plan?" + query());
+    if (id !== reqId) return;               // a newer request superseded this one
+    lastPlan = d; renderPlan(d); status("");
+  } catch (e) { if (id === reqId) { status("Request failed: " + e.message, "err"); } }
+  finally { if (id === reqId) $("run").disabled = false; }
+}
+function invalidate() {                     // inputs changed: old plan no longer valid
+  clearTimeout(debounce); debounce = setTimeout(runPlan, 350);
+  if (charts.cmp) { charts.cmp.destroy(); delete charts.cmp; $("cmpTable").innerHTML = ""; }
+}
+
+// ---------- compare ----------
+async function runCompare() {
+  $("runcmp").disabled = true; status("Running all planners on this day…", "busy");
+  try {
+    const d = await api("/api/compare?" + query());
+    const rows = d.rows.sort((a,b) => b.saving_pct - a.saving_pct);
+    if (charts.cmp) charts.cmp.destroy();
+    charts.cmp = new Chart($("cmpChart"), {type:"bar", data:{labels: rows.map(r => r.model + " | " + r.mode),
+      datasets:[{label:"realised saving %", data: rows.map(r => r.saving_pct),
+        backgroundColor: rows.map(r => r.mode==="oracle" ? "#444" : r.mode==="expected" ? "#1D9E75" : "#185FA5")}]},
+      options:{indexAxis:"y", maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{x:{title:{display:true,text:"realised fuel saving [% of solo fuel]"}}}}});
+    table($("cmpTable"), [{h:"Predictor", l:1, f:r => r.model}, {h:"Planner", l:1, f:r => r.mode},
+      {h:"Saving %", f:r => fmt(r.saving_pct,2)}, {h:"Saved t", f:r => fmt(r.saving_kg/1000,1)},
+      {h:"Planned t", f:r => fmt(r.planned_value_kg/1000,1)}, {h:"Pairs", f:r => r.n_pairs},
+      {h:"Met up", f:r => fmt(100*(r.success_rate||0),0) + " %"}], rows);
+    status("");
+  } catch (e) { status("Comparison failed: " + e.message, "err"); }
+  finally { $("runcmp").disabled = false; }
+}
+
+// ---------- saved experiment results ----------
+async function loadResults() {
+  if (charts.e2) return;
+  try {
+    const R = await api("/api/results");
+    if (R.e2) {
+      const e2 = R.e2.filter(r => !r.planner.startsWith("oracle")).sort((a,b) => b.saving_pct - a.saving_pct);
+      const orc = R.e2.find(r => r.planner.startsWith("oracle"));
+      charts.e2 = new Chart($("e2Chart"), {type:"bar", data:{labels:e2.map(r => r.planner), datasets:[
+        {label:"saving %", data:e2.map(r => r.saving_pct), backgroundColor:e2.map(r => r.planner.includes("expected") ? "#1D9E75" : "#185FA5")}]},
+        options:{indexAxis:"y", maintainAspectRatio:false, plugins:{legend:{display:false},
+          tooltip:{callbacks:{label:c => `${fmt(c.raw,2)} % ± ${fmt(e2[c.dataIndex].ci95,2)}`}},
+          title:{display:!!orc, text: orc ? `oracle: ${fmt(orc.saving_pct,2)} %` : ""}},
+          scales:{x:{min:0, title:{display:true,text:"realised saving [%]"}}}}});
+    }
+    if (R.e3) {
+      const line = (sweep, mode, model) => R.e3.filter(r => r.sweep===sweep && r.mode===mode && (!model || r.model===model)).sort((a,b)=>a.value-b.value);
+      const ds = (sweep, includeOracle=true) => {
+        const out = [];
+        for (const model of ["GBM (absolute loss)","GBM (squared loss)"]) for (const mode of ["deterministic","expected"]) {
+          const pts = line(sweep, mode, model); if (!pts.length) continue;
+          out.push({label:`${model.replace(" loss","")} | ${mode}`, data:pts.map(r => ({x:r.value, y:r.saving_pct})),
+            borderColor: mode==="expected" ? (model.includes("abs") ? "#1D9E75" : "#5DCAA5") : (model.includes("abs") ? "#185FA5" : "#85B7EB"),
+            borderDash: mode==="expected" ? [5,4] : [], tension:.2});
+        }
+        const o = line(sweep, "oracle"); if (includeOracle && o.length) out.push({label:"oracle", data:o.map(r => ({x:r.value,y:r.saving_pct})), borderColor:"#444", borderDash:[2,3]});
+        return out;
+      };
+      const lin = (el, data, xt) => new Chart(el, {type:"line", data:{datasets:data}, options:{maintainAspectRatio:false, parsing:false,
+        scales:{x:{type:"linear", title:{display:true,text:xt}}, y:{title:{display:true,text:"realised saving [%]"}}}, plugins:{legend:{labels:{boxWidth:12,font:{size:11}}}}}});
+      charts.fp = lin($("e3fp"), ds("fail_penalty"), "failure penalty [kg]");
+      charts.tol = lin($("e3tol"), ds("sync_tol"), "sync tolerance τ [min]");
+      const par = ["GBM (absolute loss)","GBM (squared loss)"].map((m,k) => ({label:m, data: line("max_delay","expected",m).map(r => ({x:r.extra_delay_min, y:r.saving_pct, v:r.value})),
+        borderColor: k ? "#D85A30" : "#185FA5", tension:.2}));
+      charts.par = new Chart($("e3par"), {type:"line", data:{datasets:par}, options:{maintainAspectRatio:false, parsing:false,
+        plugins:{tooltip:{callbacks:{label:c => `max delay ${c.raw.v} min: ${fmt(c.raw.y,2)} % at ${fmt(c.raw.x,1)} min`}}},
+        scales:{x:{type:"linear", title:{display:true,text:"mean extra delay of paired flights [min]"}}, y:{title:{display:true,text:"realised saving [%]"}}}}});
+    }
+    const gen = (el, rows) => { if (!rows) return; const cols = Object.keys(rows[0]);
+      table(el, cols.map((c,i) => ({h:c, l:i===0 || typeof rows[0][c]==="string", f:r => num(r[c])})), rows); };
+    const num = x => typeof x !== "number" ? esc(x ?? "–") : Number.isInteger(x) ? x.toLocaleString("en-US")
+      : (Math.abs(x) < 1e-3 && x !== 0) ? x.toExponential(1) : fmt(x, 3);
+    gen($("e1"), R.e1); gen($("e4a"), R.e4_sub); gen($("e4b"), R.e4_match); gen($("e5"), R.e5);
+  } catch (e) { status("Could not load results: " + e.message, "err"); }
+}
+
+// ---------- verification ----------
+async function runVerify() {
+  $("runver").disabled = true;
+  try {
+    const d = await api("/api/verify");
+    table($("ver"), [{h:"Check", l:1, f:c => esc(c.check)}, {h:"Expected", l:1, f:c => esc(c.expected)},
+      {h:"Computed", l:1, f:c => esc(c.computed)}, {h:"Result", f:c => c.pass ? '<span class="ok">pass</span>' : '<span class="bad">fail</span>'}], d.checks);
+  } catch (e) { status("Verification failed: " + e.message, "err"); }
+  finally { $("runver").disabled = false; }
+}
+
+// ---------- export ----------
+function download(name, text, type) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text],{type})); a.download = name; a.click(); }
+$("exjson").onclick = () => lastPlan && download(`plan_day${lastPlan.params.seed}.json`, JSON.stringify(lastPlan, null, 2), "application/json");
+$("excsv").onclick = () => {
+  if (!lastPlan) return; const F = lastPlan.flights;
+  const head = "leader,follower,J_lat,J_lon,S_lat,S_lon,value_kg,saving_if_ok_kg,fail_loss_kg,hold_i,hold_j,mismatch_min,success,realised_kg";
+  const rows = lastPlan.pairs.map(p => [`${F[p.leader].origin}-${F[p.leader].dest}`, `${F[p.follower].origin}-${F[p.follower].dest}`,
+    ...p.J, ...p.S, p.value_kg, p.saving_if_ok_kg, p.fail_loss_kg, p.hold_i, p.hold_j, p.mismatch_min, p.success, p.realised_kg].join(","));
+  download(`pairs_day${lastPlan.params.seed}.csv`, [head, ...rows].join("\n"), "text/csv");
+};
+
+// ---------- wiring ----------
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x===t));
+  document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.id === "p-" + t.dataset.p));
+  if (t.dataset.p === "plan") setTimeout(() => map.invalidateSize(), 50);
+  if (t.dataset.p === "results") loadResults();
+  if (t.dataset.p === "verify" && !$("ver").innerHTML) runVerify();
+});
+["seed","n_flights","model","mode","matcher",...PARAMS].forEach(k => $(k).addEventListener("input", () => { syncOutputs(); invalidate(); }));
+$("run").onclick = runPlan; $("runcmp").onclick = runCompare; $("runver").onclick = runVerify;
+$("showSolo").onchange = $("dir").onchange = () => lastPlan && drawPlan(lastPlan);
+$("reset").onclick = () => { for (const [k,v] of Object.entries(DEFAULTS)) $(k).value = v; syncOutputs(); invalidate(); };
+
+(async () => {
+  try {
+    const m = await api("/api/meta");
+    $("model").innerHTML = m.models.map(n => `<option>${esc(n)}</option>`).join("");
+    $("model").value = DEFAULTS.model;
+    drawAirports(m);
+    map.fitBounds(Object.values(m.airports).map(a => a.latlon), {padding:[30,30]});
+    $("conn").textContent = "connected to local Python service";
+    syncOutputs(); runPlan();
+  } catch (e) {
+    $("conn").textContent = "not connected";
+    status("Cannot reach the Python service. Start it with:  python dashboard/server.py  and open http://localhost:8000", "err");
+  }
+})();
+</script>
+</body>
+</html>

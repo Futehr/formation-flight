@@ -85,6 +85,27 @@ Take-aways:
 
 Figures and CSVs for every number are in `results/`.
 
+## Interactive dashboard
+
+An interactive dashboard in the style of Lab 5: an HTML front end served by a small local Python service that runs the real pipeline from `src/ffp`. Nothing in it is precomputed or mocked.
+
+```bash
+python dashboard/server.py        # opens http://localhost:8000 in your browser
+```
+
+| Tab | What you can do |
+|---|---|
+| Plan a day | Choose a day, delay predictor, planner, matching algorithm and every model parameter (η, τ, failure penalty, delay/hold/detour limits, risk aversion). The day is re-planned automatically. It shows the formations on a map (join → shared segment → split, green = rendezvous met, red = missed), KPIs vs the oracle, each pair's hold, mismatch and realised saving, and every flight's predicted vs true delay. |
+| Compare planners | Runs all 5 predictors × 2 planners + the oracle on the same day and parameters. |
+| Experiment results | Charts and tables for E1–E5, read from `results/`. |
+| Verification | Live checks: closed-form join angle, identical-route saving, own solvers vs cvxpy, exact vs greedy matching. |
+
+Further details:
+- **Exports:** the current plan as JSON and the pairs as CSV.
+- **Dependencies:** none beyond `requirements.txt`. The server uses only the Python standard library, and Leaflet and Chart.js are bundled in `dashboard/vendor/`.
+- **Internet:** only needed for the background map tiles.
+- **Models:** the first start trains the delay models if `results/models.pkl` does not exist (about 1 min).
+
 ## Repository layout
 
 ```
@@ -96,6 +117,7 @@ src/ffp/          reusable package
   predict.py        delay models + calibrated residual sampling
   planner.py        candidate pairs, holds, pair values, MILP / blossom / greedy matching, execution
 experiments/      exp1…exp5 scripts (each writes CSV + PNG to results/)
+dashboard/        interactive HTML dashboard + local Python service (server.py)
 tests/            validation against closed-form cases and known matchings (pytest)
 results/          metrics, plots, tables
 report/           report outline and slide plan
