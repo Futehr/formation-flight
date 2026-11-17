@@ -1,10 +1,11 @@
 """E3 - Sensitivity analysis and the fuel/delay trade-off.
 
 (a) failure penalty: when does uncertainty-aware planning pay off?
-(b) synchronisation tolerance sync_tol
+(b) maximum loiter time at the rendezvous (timing recourse)
 (c) formation benefit eta
 (d) multi-objective view: sweep max allowed delay -> Pareto front fuel saving vs. delay
 (e) risk aversion lambda in v = E[s] - lambda*Std[s] at a high failure penalty
+(f) delay cost: fuel-equivalent price of one minute of induced arrival delay
 """
 import matplotlib.pyplot as plt
 import numpy as np
@@ -31,8 +32,11 @@ def summarise(R, **tag):
 rows = []
 for fp in [0, 1000, 2500, 5000, 10000]:
     rows += summarise(evaluate_planners(gbm, with_(DEFAULT, fail_penalty=fp), SEEDS), sweep="fail_penalty", value=fp)
-for tol in [3, 5, 10, 15, 20]:
-    rows += summarise(evaluate_planners(gbm, with_(DEFAULT, sync_tol=tol), SEEDS), sweep="sync_tol", value=tol)
+for lo in [0, 5, 10, 20, 30]:
+    rows += summarise(evaluate_planners(gbm, with_(DEFAULT, loiter_max=lo), SEEDS), sweep="loiter_max", value=lo)
+for dc in [0, 20, 50, 100, 200]:
+    rows += summarise(evaluate_planners(gbm, with_(DEFAULT, delay_cost=dc), SEEDS, modes=("expected",)),
+                      sweep="delay_cost", value=dc)
 for eta in [0.03, 0.05, 0.07, 0.10]:
     rows += summarise(evaluate_planners(gbm, with_(DEFAULT, eta=eta), SEEDS), sweep="eta", value=eta)
 for md in [10, 20, 30, 45, 60, 90]:
@@ -48,8 +52,8 @@ print(S.round(3).to_string())
 
 fig, axs = plt.subplots(2, 2, figsize=(11, 8))
 style = {"deterministic": "-o", "expected": "--s", "oracle": ":k^"}
-for ax, sweep, xl in zip(axs.flat[:3], ["fail_penalty", "sync_tol", "eta"],
-                         ["failure penalty [kg]", "sync tolerance [min]", "formation benefit eta"]):
+for ax, sweep, xl in zip(axs.flat[:3], ["fail_penalty", "loiter_max", "eta"],
+                         ["failure penalty [kg]", "max loiter at rendezvous [min]", "formation benefit eta"]):
     d = S[S.sweep == sweep]
     for (model, mode), g in d.groupby(["model", "mode"]):
         if model.startswith("oracle") or model.startswith("GBM"):

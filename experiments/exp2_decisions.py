@@ -22,7 +22,8 @@ for name, g in R.groupby("planner", sort=False):
     m, ci = mean_ci(g["saving_pct"])
     dm, dci = mean_ci(g["saving_pct"] - ref)
     rows.append({"planner": name, "saving_pct": m, "ci95": ci, "diff_vs_GBM_L2_det": dm, "diff_ci95": dci,
-                 "n_pairs": g["n_pairs"].mean(), "success_rate": g["success_rate"].mean(),
+                 "n_groups": g["n_groups"].mean(), "aircraft_in_formation": g["n_in_formation"].mean(),
+                 "mean_group_size": g["mean_group_size"].mean(), "success_rate": g["success_rate"].mean(),
                  "planned_t": g["planned_value_kg"].mean() / 1e3, "realised_t": g["saving_kg"].mean() / 1e3,
                  "extra_delay_min": g["mean_extra_delay_paired"].mean()})
 tab = pd.DataFrame(rows).set_index("planner")

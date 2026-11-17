@@ -10,9 +10,9 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from ffp.config import DEFAULT, Params  # noqa: E402
+from ffp.config import DEFAULT, LEGACY, Params  # noqa: E402
 from ffp.data import historical_flights, sample_instance  # noqa: E402
-from ffp.planner import candidate_pairs, plan_and_execute  # noqa: E402
+from ffp.formation import candidate_groups, plan_day  # noqa: E402
 from ffp.predict import default_models  # noqa: E402
 
 RESULTS = ROOT / "results"
@@ -39,23 +39,39 @@ def trained_models(cache=True):
     return models
 
 
+_CAND_CACHE: dict = {}
+_GEOM_KEYS = ("n_flights", "bank_minutes", "eta", "eta_decay", "rotate_leader", "max_detour", "k_max", "geometry",
+              "max_extend")
+
+
+def candidates(p: Params, seed: int):
+    """Day ``seed`` and its candidate groups (cached: geometry does not depend on delays)."""
+    key = (seed,) + tuple(getattr(p, k) for k in _GEOM_KEYS)
+    if key not in _CAND_CACHE:
+        if len(_CAND_CACHE) > 120:
+            _CAND_CACHE.clear()
+        df = sample_instance(p, seed)
+        _CAND_CACHE[key] = (df, candidate_groups(df, p))
+    return _CAND_CACHE[key]
+
+
 def evaluate_planners(models, p: Params = DEFAULT, seeds=INSTANCE_SEEDS, modes=("deterministic", "expected"),
                       matcher="milp", oracle=True):
-    """Run every (model, mode) planner on every instance; return a long DataFrame."""
+    """Run every (model, mode) planner on every day; return a long DataFrame (one row per run)."""
     rows = []
     for s in seeds:
-        df = sample_instance(p, s)
-        cands = candidate_pairs(df, p)
+        df, cands = candidates(p, s)
         if oracle:
-            r, _ = plan_and_execute(df, cands, p, df["delay"].to_numpy(), "deterministic", matcher=matcher)
+            r, _ = plan_day(df, cands, p, df["delay"].to_numpy(), "deterministic", selector=matcher)
             rows.append({"seed": s, "model": "oracle (true delays)", "mode": "oracle", **r})
         for m in models:
             eps_hat = m.predict(df)
             for mode in modes:
                 rng = np.random.default_rng(s)
-                r, _ = plan_and_execute(df, cands, p, eps_hat, mode, m, rng, matcher=matcher)
+                r, _ = plan_day(df, cands, p, eps_hat, mode, m, rng, selector=matcher)
                 rows.append({"seed": s, "model": m.name, "mode": mode, **r})
-    return pd.DataFrame(rows)
+    out = pd.DataFrame(rows)
+    return out.drop(columns=["groups_by_size"], errors="ignore")
 
 
 def mean_ci(x):

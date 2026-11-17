@@ -1,4 +1,9 @@
-# Report outline (8–12 pages) — Formation flight pairing under delay uncertainty
+# Report outline (8–12 pages) — Formation flight under delay uncertainty
+
+> The model is now **v2**: formations of up to 3 aircraft, great-circle routes, departure slots
+> with speed control and loiter, separation constraints. The full mathematics is in
+> `model_formulation.md`, and v1 is kept as the baseline of the ablation (E6). Use
+> `model_formulation.md` for section 2, and the README results for section 5.
 
 Course project P28 (prediction followed by optimisation).
 Team: Lenard Jannes Fehr, Yurii Ishchenko, Timothée van Beek.
