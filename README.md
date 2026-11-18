@@ -80,7 +80,7 @@ Take-aways:
    - **With a delay cost of 25 kg-equivalent per minute:** the decision also picks α = 0.6. The best forecast depends on the objective, not on its accuracy.
 4. **Uncertainty-aware planning (E2, E3).** Without a failure penalty, the expected-value planner is only slightly better than the deterministic one (+0.02 pp, not significant). But it predicts its own outcome well: 95 t planned vs 99 t realised per day, whereas the deterministic planner promises 112 t and gets 98 t. E3 shows when it pays off (see below).
 5. **Solvers (E4).**
-   - Own MM / Weiszfeld solvers match cvxpy to below 1e-7, and MM is about 9× faster.
+   - Own MM / Weiszfeld solvers match cvxpy to below 1e-7, and MM is about 5–9× faster (it solves all pairs at once).
    - The convex chord-space surrogate loses on average 9 % of a triple's saving relative to the true sphere optimum; the selected formations are therefore refined on the sphere, which recovers about 3.5 t per day.
    - Exact set packing beats greedy by 4–5 %. It takes 0.3 s for 80 flights and about 12 s for 120 flights (5,600 candidate groups, 4,300 conflicts).
 
