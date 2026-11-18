@@ -148,6 +148,7 @@ def plan(q):
                 "slot": round(float(rec["slot"][k]), 1), "dep": round(float(rec["dep"][k]), 1),
                 "joined": bool(rec["joined"][k]), "induced_delay": round(float(rec["induced"][k]), 1),
                 "to_join_km": round(float(gs.d_OJ[0, k])), "error": round(float(eps[mem[k]] - eps_hat[mem[k]]), 1),
+                "fuel_kg": round(float(rec["fuel"][k]), 1), "solo_fuel_kg": round(float(rec["solo_fuel"][k]), 1),
             } for k in range(gs.K)],
         })
     flights = []

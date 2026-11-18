@@ -328,7 +328,8 @@ def simulate(gs: GroupSet, sched, eps, T, hold, slot, p: Params, detail=False):
               - p.fail_penalty * (n_in < K))
     if not detail:
         return saving
-    return saving, {"joined": A, "n_in": n_in, "tstar": tstar[:, 0, :], "induced": induced, "dep": dep}
+    return saving, {"joined": A, "n_in": n_in, "tstar": tstar[:, 0, :], "induced": induced, "dep": dep,
+                    "fuel": fuel, "solo_fuel": np.broadcast_to(c * dOD, fuel.shape)}
 
 
 def _value(gs, sched, eps_hat, T, hold, slot, p, mode, R, chunk=1500):
@@ -509,6 +510,7 @@ def execute(groups, df, eps_hat, p: Params, planned_value=0.0, refine_gain=0.0, 
         records.append({"gs": gs, "value": val, "T": float(T[0]), "hold": hold[0], "slot": slot[0],
                         "joined": joined, "tstar": float(info["tstar"][0, 0]),
                         "induced": info["induced"][0, :, 0], "dep": info["dep"][0, :, 0],
+                        "fuel": info["fuel"][0, :, 0], "solo_fuel": info["solo_fuel"][0, :, 0],
                         "realised": float(s[0, 0])})
     if p.geometry == "sphere":
         solo = float((df["burn"] * gc_dist(np.array([LL[o] for o in df["origin"]]),

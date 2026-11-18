@@ -99,24 +99,27 @@ Figures and CSVs for every number are in `results/`; v1 results are in `results/
 
 ## Interactive dashboard
 
-An interactive dashboard in the style of Lab 5: an HTML front end served by a small local Python service that runs the real pipeline from `src/ffp`. Nothing in it is precomputed or mocked.
-
 ```bash
 python dashboard/server.py        # opens http://localhost:8000 in your browser
 ```
 
-| Tab | What you can do |
+The dashboard keeps the visual design of the team's original P28 dashboard: dark map, animated aircraft, V-formations, rendezvous pulses, playback controls and the sidebar with flight cards. **Everything it shows is computed live by model v2** through a small local Python service; nothing is precomputed.
+
+| Part | What it does |
 |---|---|
-| Plan a day | Choose a day, delay predictor, planner, selection algorithm, the model structure (max formation size, sphere/planar, slot/tolerance timing, leader rotation) and every parameter (η, rear-position factor, delay/hold/detour limits, separation, speed adjustment, loiter, failure penalty, delay cost, risk aversion). The day is re-planned automatically. It shows the formations on a map as great circles (green = all met, amber = partly formed, red = missed), KPIs vs the oracle, every formation's members, roles, holds, forecast errors and realised saving, and every flight's predicted vs true delay. A "Model v1 settings" button switches back to the first model. |
-| Compare planners | Runs all 5 predictors × 2 planners + the oracle on the same day and parameters. |
-| Experiment results | Charts and tables for E1–E6, read from `results/`. |
-| Verification | Live checks: closed-form join angle, identical-route saving, own solvers vs cvxpy, exact vs greedy matching, 3 aircraft on one great circle, v2 with v1 settings reproduces v1. |
+| Original Routes / Optimized Formations | All flights flying direct (with their true delays) vs the optimised plan flown with the true delays. |
+| Scenario & Planner | Choose the day, direction (eastbound / westbound), delay predictor and planner (expected value / deterministic / oracle). |
+| Constraints & Parameters | Max formation size, delay, ground hold, detour, drag reduction, speed adjustment, loiter. Advanced: rear-position factor, separation, failure penalty, delay cost, risk aversion, distances, timing model, selection algorithm, leader rotation. The day re-plans automatically. |
+| Map | Great-circle routes. Formations fly from the join point (RV) to the split point (SEP) in V-formation. Aircraft that miss the rendezvous are shown in red. The HUD shows aircraft in the air, aircraft in formation and the wake savings so far. |
+| Analytics Summary | Net fuel saved (this direction and whole day), gap to the oracle, planned vs realised savings, every formation's members, status and savings. |
+| Flight cards | Predicted vs true delay, aircraft, role in the formation, ground hold, extra delay, realised fuel burn, joined or missed. |
+| Compare / Results / Verification | All predictors × planners on the same day; saved experiment results (E2, E5, E6); live numerical checks. |
+| Export | The plan as JSON and the formations as CSV. |
 
 Further details:
-- **Exports:** the current plan as JSON and the formations as CSV.
-- **Dependencies:** none beyond `requirements.txt`. The server uses only the Python standard library, and Leaflet and Chart.js are bundled in `dashboard/vendor/`.
-- **Internet:** only needed for the background map tiles.
-- **Models:** the first start trains the delay models if `results/models.pkl` does not exist (about 1 min).
+- **Classic view:** the previous table-based analysis view, with every E1–E6 table, is still available at `http://localhost:8000/classic.html`.
+- **Dependencies:** none beyond `requirements.txt`. Tailwind CSS is precompiled in `dashboard/vendor/tailwind.css`. To rebuild it after changing classes, run `npx tailwindcss@3 -c dashboard/vendor/tailwind.config.js -i dashboard/vendor/tailwind.in.css -o dashboard/vendor/tailwind.css --minify`.
+- **Map data:** the map outline (`dashboard/vendor/worldmap.js`) comes from the original dashboard. Internet is only needed for the Inter web font; the system font is used otherwise.
 
 ## Repository layout
 
@@ -131,7 +134,7 @@ src/ffp/          reusable package
   predict.py        delay models + calibrated residual sampling
   planner.py        model v1 (pairs), kept for reference and the ablation
 experiments/      exp1…exp6 scripts (each writes CSV + PNG to results/)
-dashboard/        interactive HTML dashboard + local Python service (server.py)
+dashboard/        interactive dashboard (index.html, original team design) + classic view + local Python service (server.py)
 tests/            validation against closed-form cases, enumeration and v1 (pytest, 21 tests)
 results/          metrics, plots, tables (results/v1/ = first model)
 report/           model_formulation.md (full maths), report outline and slide plan

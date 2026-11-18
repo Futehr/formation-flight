@@ -1,527 +1,942 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="data:,">
-<title>Formation-flight dashboard</title>
-<link rel="stylesheet" href="vendor/leaflet.css">
-<script src="vendor/leaflet.js"></script>
-<script src="vendor/chart.umd.min.js"></script>
-<style>
-  :root { --bg:#f6f5f1; --card:#ffffff; --ink:#1f1e1b; --muted:#6b6a63; --line:#e3e1d9;
-          --accent:#185FA5; --ok:#1D9E75; --bad:#D85A30; --lead:#534AB7; }
-  * { box-sizing: border-box; }
-  body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink); }
-  header { padding:14px 22px; border-bottom:1px solid var(--line); background:var(--card); display:flex; align-items:baseline; gap:16px; flex-wrap:wrap; }
-  header h1 { font-size:18px; font-weight:600; margin:0; }
-  header span { color:var(--muted); font-size:13px; }
-  .layout { display:grid; grid-template-columns:290px 1fr; min-height:calc(100vh - 56px); }
-  aside { background:var(--card); border-right:1px solid var(--line); padding:16px 18px; overflow-y:auto; }
-  aside h3 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:18px 0 8px; }
-  aside h3:first-child { margin-top:0; }
-  label { display:block; font-size:13px; margin:8px 0 3px; }
-  label .u { color:var(--muted); font-size:12px; }
-  select, input[type=number] { width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; background:#fff; }
-  .rng { display:flex; align-items:center; gap:8px; }
-  .rng input[type=range] { flex:1; }
-  .rng output { min-width:52px; text-align:right; font-variant-numeric:tabular-nums; font-size:13px; }
-  .hint { font-size:12px; color:var(--muted); margin:4px 0 0; }
-  button { font:inherit; padding:8px 12px; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
-  button.secondary { background:#fff; color:var(--accent); }
-  button:disabled { opacity:.5; cursor:wait; }
-  .btnrow { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
-  main { padding:16px 22px; overflow-x:hidden; }
-  .tabs { display:flex; gap:4px; border-bottom:1px solid var(--line); margin-bottom:16px; }
-  .tab { padding:8px 14px; cursor:pointer; border:none; background:none; color:var(--muted); border-bottom:2px solid transparent; border-radius:0; }
-  .tab.active { color:var(--ink); border-bottom-color:var(--accent); }
-  .panel { display:none; } .panel.active { display:block; }
-  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-bottom:14px; }
-  .kpi { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
-  .kpi .l { font-size:12px; color:var(--muted); }
-  .kpi .v { font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; }
-  .kpi .s { font-size:12px; color:var(--muted); }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:14px; }
-  .card h2 { font-size:15px; margin:0 0 4px; font-weight:600; }
-  .card p.sub { margin:0 0 10px; color:var(--muted); font-size:13px; }
-  #map { height:460px; border-radius:8px; }
-  .legend { display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-top:8px; }
-  .sw { display:inline-block; width:22px; height:4px; vertical-align:middle; margin-right:5px; border-radius:2px; }
-  table { width:100%; border-collapse:collapse; font-size:12.5px; font-variant-numeric:tabular-nums; }
-  th, td { padding:5px 7px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
-  th { color:var(--muted); font-weight:500; position:sticky; top:0; background:var(--card); cursor:pointer; }
-  th:first-child, td:first-child, th.l, td.l { text-align:left; }
-  tbody tr:hover { background:#f2f1ec; }
-  tr.sel { background:#e6f1fb !important; }
-  .scroll { max-height:380px; overflow:auto; }
-  .ok { color:var(--ok); font-weight:600; } .bad { color:var(--bad); font-weight:600; }
-  .status { font-size:12.5px; padding:8px 10px; border-radius:6px; margin-bottom:12px; display:none; }
-  .status.err { display:block; background:#fcebeb; color:#a32d2d; }
-  .status.busy { display:block; background:#e6f1fb; color:#0c447c; }
-  .grid2 { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; }
-  .grid2 > * { min-width:0; }
-  .chartbox { position:relative; height:320px; }
-  .detail { font-size:13px; line-height:1.7; }
-  .detail b { font-weight:600; }
-  @media (max-width:1000px) { .layout { grid-template-columns:1fr; } .grid2 { grid-template-columns:1fr; } }
-  .warn { color:#BA7517; font-weight:600; }
-  .chk { display:flex; align-items:center; gap:6px; font-size:13px; margin:8px 0 3px; }
-  .chk input { margin:0; }
-  details > summary { cursor:pointer; font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:18px 0 6px; }
-</style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Project P28 - Wake-Energy Retrieval Dashboard</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="vendor/tailwind.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="vendor/worldmap.js"></script>
+    <style>
+        body { font-family: 'Inter', system-ui, sans-serif; }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #111827; }
+        ::-webkit-scrollbar-thumb { background: #374151; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #4b5563; }
+        #radar-map text { font-family: 'Inter', sans-serif; pointer-events: none; }
+        select.dark { background: #111827; border: 1px solid #374151; color: #e5e7eb; border-radius: 0.5rem; padding: 0.4rem 0.5rem; font-size: 0.8rem; width: 100%; }
+        details > summary { list-style: none; cursor: pointer; }
+        details > summary::-webkit-details-marker { display: none; }
+        .spin { animation: spin 1s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
 </head>
-<body>
-<header>
-  <h1>Formation-flight dashboard</h1>
-  <span>AI &amp; Decision Making, P28: delay prediction → convex join/split → set packing (model v2)</span>
-  <span id="conn">connecting…</span>
-</header>
-<div class="layout">
-<aside>
-  <h3>Day</h3>
-  <label>Day (random seed) <span class="u">· 1000–1039 are the evaluation days</span></label>
-  <input type="number" id="seed" value="1000" min="0" step="1">
-  <label>Flights per day <span class="u">· max 140</span></label>
-  <input type="number" id="n_flights" value="80" min="4" max="140" step="2">
+<body class="bg-gray-950 text-gray-100 h-screen w-screen overflow-hidden flex flex-col md:flex-row">
 
-  <h3>Prediction &amp; planning</h3>
-  <label>Delay predictor</label>
-  <select id="model"></select>
-  <label>Planner</label>
-  <select id="mode">
-    <option value="expected">Expected value (uncertainty-aware)</option>
-    <option value="deterministic">Deterministic (trusts the forecast)</option>
-    <option value="oracle">Oracle (true delays, upper bound)</option>
-  </select>
-  <p class="hint" id="modehint"></p>
-  <label>Group selection</label>
-  <select id="matcher">
-    <option value="milp">Exact set packing (MILP, HiGHS)</option>
-    <option value="greedy">Greedy heuristic</option>
-    <option value="networkx">Blossom matching (pairs only, no separation)</option>
-  </select>
+    <!-- Sidebar Dashboard -->
+    <div class="w-full md:w-[440px] h-1/2 md:h-full overflow-y-auto border-r border-gray-800 bg-gray-900 shadow-xl z-10 flex flex-col relative shrink-0">
+        <div class="p-6 flex-grow">
+            <div class="mb-6">
+                <h1 class="text-2xl font-bold bg-gradient-to-r from-blue-400 to-emerald-400 bg-clip-text text-transparent mb-2">
+                    Project P28
+                </h1>
+                <p class="text-sm text-gray-400 font-medium tracking-wide uppercase">
+                    Prediction & Optimization
+                </p>
+                <p class="text-xs text-gray-500 mt-2 leading-relaxed">
+                    Transatlantic wake-energy retrieval. A machine-learning model predicts departure delays; an optimizer groups flights into formations of up to <span id="txt-kmax">3</span> aircraft on great-circle routes, under delay, ground-hold, detour and separation constraints. The plan is then flown with the <em>true</em> delays.
+                </p>
+                <p id="conn" class="text-[11px] text-gray-600 mt-2">connecting to the Python model…</p>
+            </div>
 
-  <h3>Model structure</h3>
-  <label>Max aircraft per formation</label>
-  <select id="k_max"><option value="2">2 (pairs)</option><option value="3" selected>3</option><option value="4">4 (slower)</option></select>
-  <label>Distances</label>
-  <select id="geometry"><option value="sphere">Great circle (sphere)</option><option value="planar">Planar projection (v1)</option></select>
-  <label>Timing model</label>
-  <select id="timing"><option value="slot">Departure slots + speed control + loiter</option><option value="tolerance">Fixed tolerance τ (v1)</option></select>
-  <label class="chk"><input type="checkbox" id="rotate_leader"> Rotate the leader (benefit shared)</label>
+            <!-- Toggle Switch -->
+            <div class="bg-gray-800 rounded-xl p-2 flex items-center justify-between mb-6 shadow-inner border border-gray-700">
+                <button id="btn-original" onclick="setOptimized(false)" class="flex-1 py-2 px-4 rounded-lg text-sm font-semibold transition-all duration-300 bg-gray-600 text-white shadow-md">
+                    Original Routes
+                </button>
+                <button id="btn-optimized" onclick="setOptimized(true)" class="flex-1 py-2 px-4 rounded-lg text-sm font-semibold transition-all duration-300 text-gray-400 hover:text-gray-200">
+                    Optimized Formations
+                </button>
+            </div>
 
-  <h3>Formation benefit</h3>
-  <label>Benefit η <span class="u">· first follower's fuel reduction</span></label>
-  <div class="rng"><input type="range" id="eta" min="0.01" max="0.15" step="0.01" value="0.07"><output data-for="eta" data-fmt="pct"></output></div>
-  <label>Rear-position factor <span class="u">· follower k gets η·factor^(k−1)</span></label>
-  <div class="rng"><input type="range" id="eta_decay" min="0.5" max="1" step="0.05" value="1"><output data-for="eta_decay"></output></div>
+            <!-- Scenario -->
+            <div class="mb-6 p-4 rounded-xl bg-gray-800/60 border border-gray-700">
+                <h2 class="text-sm font-bold text-gray-500 uppercase tracking-wider mb-3">Scenario & Planner</h2>
+                <div class="grid grid-cols-2 gap-3 text-xs text-gray-400">
+                    <label>Day <span class="text-gray-600">(1000–1039 = test days)</span>
+                        <input id="seed" type="number" value="1000" min="0" step="1" class="mt-1 w-full bg-gray-900 border border-gray-700 rounded-lg px-2 py-1.5 text-gray-200 text-sm">
+                    </label>
+                    <label>Direction
+                        <select id="dir" class="dark mt-1">
+                            <option value="E">Eastbound (America → Europe)</option>
+                            <option value="W">Westbound (Europe → America)</option>
+                        </select>
+                    </label>
+                    <label class="col-span-2">Delay predictor
+                        <select id="model" class="dark mt-1"></select>
+                    </label>
+                    <label class="col-span-2">Planner
+                        <select id="mode" class="dark mt-1">
+                            <option value="expected">Expected value (uncertainty-aware)</option>
+                            <option value="deterministic">Deterministic (trusts the forecast)</option>
+                            <option value="oracle">Oracle (knows the true delays)</option>
+                        </select>
+                    </label>
+                </div>
+            </div>
 
-  <h3>Constraints</h3>
-  <label>Max extra delay <span class="u">· per flight, planned</span></label>
-  <div class="rng"><input type="range" id="max_delay" min="5" max="120" step="5" value="55"><output data-for="max_delay" data-unit=" min"></output></div>
-  <label>Max ground hold</label>
-  <div class="rng"><input type="range" id="max_hold" min="0" max="120" step="5" value="40"><output data-for="max_hold" data-unit=" min"></output></div>
-  <label>Max detour δ <span class="u">· vs. direct distance</span></label>
-  <div class="rng"><input type="range" id="max_detour" min="0.01" max="0.20" step="0.01" value="0.08"><output data-for="max_detour" data-fmt="pct"></output></div>
-  <label>Separation: distance <span class="u">· between two rendezvous</span></label>
-  <div class="rng"><input type="range" id="sep_km" min="0" max="200" step="10" value="50"><output data-for="sep_km" data-unit=" km"></output></div>
-  <label>Separation: time <span class="u">· 0 = off</span></label>
-  <div class="rng"><input type="range" id="sep_min" min="0" max="20" step="1" value="5"><output data-for="sep_min" data-unit=" min"></output></div>
+            <!-- Constraints -->
+            <div class="mb-6 p-4 rounded-xl bg-gray-800/60 border border-gray-700">
+                <h2 class="text-sm font-bold text-gray-500 uppercase tracking-wider mb-3">Constraints & Parameters</h2>
+                <div id="controls"></div>
+                <details class="mt-2">
+                    <summary class="text-xs font-semibold text-blue-400 hover:text-blue-300">▸ Advanced model settings</summary>
+                    <div id="controls-adv" class="mt-3"></div>
+                </details>
+                <button onclick="resetParams()" class="mt-3 text-xs text-gray-400 hover:text-white border border-gray-700 rounded-lg px-3 py-1.5">Reset defaults</button>
+            </div>
 
-  <h3>Timing recourse</h3>
-  <label>Speed adjustment <span class="u">· before the rendezvous</span></label>
-  <div class="rng"><input type="range" id="speed_adj" min="0" max="0.06" step="0.005" value="0.03"><output data-for="speed_adj" data-fmt="pct1"></output></div>
-  <label>Max loiter at rendezvous</label>
-  <div class="rng"><input type="range" id="loiter_max" min="0" max="30" step="1" value="10"><output data-for="loiter_max" data-unit=" min"></output></div>
-  <label>Tolerance τ <span class="u">· v1 timing model only</span></label>
-  <div class="rng"><input type="range" id="sync_tol" min="1" max="30" step="1" value="10"><output data-for="sync_tol" data-unit=" min"></output></div>
+            <!-- Status Banner -->
+            <div id="status-banner" class="p-4 rounded-xl mb-6 border bg-gray-800 border-gray-700 transition-colors duration-300">
+                <div class="flex items-center gap-3">
+                    <div id="status-icon"></div>
+                    <div>
+                        <h3 id="status-title" class="font-semibold text-gray-300">Direct Great-Circle Routing</h3>
+                        <p id="status-desc" class="text-xs text-gray-400 mt-1">Standard independent routing. No aerodynamic synergies applied.</p>
+                    </div>
+                </div>
+            </div>
 
-  <h3>Costs &amp; risk</h3>
-  <label>Failure penalty <span class="u">· per formation not fully formed</span></label>
-  <div class="rng"><input type="range" id="fail_penalty" min="0" max="10000" step="250" value="0"><output data-for="fail_penalty" data-unit=" kg"></output></div>
-  <label>Delay cost <span class="u">· kg-equivalent per minute</span></label>
-  <div class="rng"><input type="range" id="delay_cost" min="0" max="200" step="5" value="0"><output data-for="delay_cost" data-unit=" kg"></output></div>
-  <label>Risk aversion λ <span class="u">· expected planner only</span></label>
-  <div class="rng"><input type="range" id="risk_aversion" min="0" max="1" step="0.05" value="0"><output data-for="risk_aversion"></output></div>
+            <!-- Optimization Results -->
+            <div id="analytics-summary" class="hidden mb-6 p-4 bg-emerald-900/20 border border-emerald-500/30 rounded-xl transition-all duration-300">
+                <h3 class="font-bold text-emerald-400 mb-2 flex items-center gap-2">
+                    <svg class="w-5 h-5" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+                    Analytics Summary
+                </h3>
+                <div id="analytics-body"></div>
+            </div>
 
-  <div class="btnrow">
-    <button id="run">Plan this day</button>
-    <button class="secondary" id="reset">Reset defaults</button>
-    <button class="secondary" id="v1">Model v1 settings</button>
-  </div>
-  <p class="hint">The day is re-planned automatically when you change a control.</p>
+            <!-- Flight Data Cards Container -->
+            <div class="space-y-4">
+                <h2 class="text-sm font-bold text-gray-500 uppercase tracking-wider mb-2">Flights on this day <span id="n-flights" class="text-gray-600"></span></h2>
+                <div id="flight-cards-container" class="space-y-3"></div>
+            </div>
 
-  <h3>Export</h3>
-  <div class="btnrow">
-    <button class="secondary" id="exjson">Plan (JSON)</button>
-    <button class="secondary" id="excsv">Formations (CSV)</button>
-  </div>
-</aside>
+            <!-- Planner comparison -->
+            <details class="mt-8 p-4 rounded-xl bg-gray-800/60 border border-gray-700">
+                <summary class="text-sm font-bold text-gray-400 uppercase tracking-wider">▸ Compare all planners on this day</summary>
+                <p class="text-xs text-gray-500 mt-2">Same flights and same true delays: differences come only from the forecast and the planner.</p>
+                <button id="btn-compare" onclick="runCompare()" class="mt-3 py-1.5 px-3 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white">Run comparison</button>
+                <div id="compare-body" class="mt-3"></div>
+            </details>
 
-<main>
-  <div class="tabs">
-    <button class="tab active" data-p="plan">Plan a day</button>
-    <button class="tab" data-p="compare">Compare planners</button>
-    <button class="tab" data-p="results">Experiment results</button>
-    <button class="tab" data-p="verify">Verification</button>
-  </div>
-  <div id="status" class="status"></div>
+            <!-- Experiment results -->
+            <details id="det-results" class="mt-4 p-4 rounded-xl bg-gray-800/60 border border-gray-700">
+                <summary class="text-sm font-bold text-gray-400 uppercase tracking-wider">▸ Experiment results (40 days)</summary>
+                <div id="results-body" class="mt-3 text-xs text-gray-400">Loading…</div>
+            </details>
 
-  <section class="panel active" id="p-plan">
-    <div class="kpis" id="kpis"></div>
-    <div class="card">
-      <h2>Formations flown on this day</h2>
-      <p class="sub">Routes are great circles: each member flies to the join point, the formation flies together to the split point, then each continues alone. Click a formation for details.</p>
-      <div id="map"></div>
-      <div class="legend">
-        <span><i class="sw" style="background:var(--ok)"></i>all members met</span>
-        <span><i class="sw" style="background:#EF9F27"></i>partly formed</span>
-        <span><i class="sw" style="background:var(--bad)"></i>rendezvous missed</span>
-        <span>line width = aircraft in formation</span>
-        <span><label style="display:inline;margin:0"><input type="checkbox" id="showSolo"> show solo flights</label></span>
-        <span><label style="display:inline;margin:0">direction <select id="dir" style="width:auto;padding:2px 4px"><option value="all">both</option><option value="W">westbound</option><option value="E">eastbound</option></select></label></span>
-      </div>
+            <!-- Verification -->
+            <details id="det-verify" class="mt-4 p-4 rounded-xl bg-gray-800/60 border border-gray-700">
+                <summary class="text-sm font-bold text-gray-400 uppercase tracking-wider">▸ Verification checks</summary>
+                <div id="verify-body" class="mt-3 text-xs text-gray-400">Running…</div>
+            </details>
+
+            <div class="mt-4 flex gap-2">
+                <button onclick="exportJSON()" class="flex-1 py-1.5 rounded-lg text-xs font-semibold border border-gray-700 text-gray-300 hover:bg-gray-800">Export plan (JSON)</button>
+                <button onclick="exportCSV()" class="flex-1 py-1.5 rounded-lg text-xs font-semibold border border-gray-700 text-gray-300 hover:bg-gray-800">Export formations (CSV)</button>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="p-4 border-t border-gray-800 bg-gray-950 text-center text-xs text-gray-600 mt-auto">
+            Developed for Lenard, Yurii, and Timothée · <a href="classic.html" class="text-gray-500 hover:text-gray-300 underline">classic analysis view</a>
+        </div>
     </div>
-    <div class="grid2">
-      <div class="card">
-        <h2>Planned formations</h2>
-        <p class="sub">Leader listed first. "Met" = members that actually joined.</p>
-        <div class="scroll"><table id="groups"></table></div>
-      </div>
-      <div class="card">
-        <h2>Selected formation</h2>
-        <div class="detail" id="detail"><span class="hint">Select a formation.</span></div>
-      </div>
+
+    <!-- Map Section -->
+    <div class="flex-1 h-1/2 md:h-full relative bg-[#070d18] p-4 flex items-center justify-center overflow-hidden">
+
+        <svg id="radar-map" viewBox="850 598 1100 594" preserveAspectRatio="xMidYMid meet"
+             class="w-full h-full max-w-full max-h-full rounded-xl border border-gray-800 shadow-2xl overflow-hidden"
+             style="background: radial-gradient(ellipse at 50% 40%, #0d1b30 0%, #08111f 100%);">
+            <defs>
+                <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+                    <feGaussianBlur stdDeviation="6" result="b" />
+                    <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+                </filter>
+                <filter id="planeShadow" x="-50%" y="-50%" width="200%" height="200%">
+                    <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000" flood-opacity="0.6" />
+                </filter>
+            </defs>
+            <g id="layer-land"></g>
+            <g id="layer-routes"></g>
+            <g id="layer-anim"></g>
+        </svg>
+
+        <!-- Loading overlay -->
+        <div id="loading" class="hidden absolute top-7 left-1/2 -translate-x-1/2 bg-gray-900/90 border border-gray-700 rounded-lg px-4 py-2 text-xs text-gray-300 z-20 flex items-center gap-2 shadow-2xl">
+            <svg class="w-4 h-4 spin text-blue-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>
+            Optimizing formations…
+        </div>
+
+        <!-- HUD -->
+        <div class="absolute top-7 left-7 bg-gray-900/80 backdrop-blur border border-gray-700 rounded-lg px-4 py-3 shadow-2xl z-10 pointer-events-none min-w-[210px]">
+            <div id="hud-clock" class="font-mono text-lg font-bold text-white">T+00:00</div>
+            <div id="hud-air" class="text-xs text-gray-400 mt-1">0 aircraft in the air</div>
+            <div id="hud-form" class="text-xs text-gray-400 mt-1 hidden"></div>
+            <div id="hud-saved-row" class="text-xs text-emerald-400 mt-1 hidden">Wake savings so far: <span id="hud-saved" class="font-mono font-semibold">0 kg</span></div>
+        </div>
+
+        <!-- View toggle -->
+        <div class="absolute top-7 right-7 bg-gray-900/80 backdrop-blur border border-gray-700 rounded-lg p-1 flex z-10 shadow-2xl">
+            <button id="btn-view-atlantic" onclick="setView('atlantic')" class="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors">Atlantic</button>
+            <button id="btn-view-world" onclick="setView('world')" class="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors">World</button>
+        </div>
+
+        <!-- Player -->
+        <div class="absolute bottom-7 left-7 right-64 max-w-[640px] bg-gray-900/85 backdrop-blur border border-gray-700 rounded-lg px-3 py-2 flex items-center gap-3 z-10 shadow-2xl">
+            <button id="btn-play" onclick="togglePlay()" class="w-8 h-8 shrink-0 rounded-full bg-blue-600 hover:bg-blue-500 flex items-center justify-center transition-colors" title="Play / pause"></button>
+            <button onclick="restart()" class="text-gray-400 hover:text-white text-xs shrink-0" title="Restart">⟲</button>
+            <input id="scrub" type="range" min="0" max="1000" value="0" step="1" class="flex-1 accent-blue-500 min-w-0" oninput="onScrub(this.value)">
+            <div id="speed-btns" class="flex gap-1 shrink-0"></div>
+        </div>
+
+        <!-- Legend -->
+        <div class="absolute bottom-7 right-7 bg-gray-900/90 backdrop-blur border border-gray-700 p-4 rounded-lg shadow-2xl z-10 text-sm pointer-events-none w-52 max-h-[45%] overflow-hidden">
+            <h4 class="font-bold text-gray-300 mb-2 uppercase tracking-wide text-xs">Legend</h4>
+            <div id="map-legend" class="space-y-2"></div>
+        </div>
     </div>
-    <div class="card">
-      <h2>Flights on this day</h2>
-      <p class="sub">Predicted vs. true departure delay (minutes) for the chosen predictor.</p>
-      <div class="scroll"><table id="flights"></table></div>
-    </div>
-  </section>
 
-  <section class="panel" id="p-compare">
-    <div class="card">
-      <h2>All predictors × planners on the same day</h2>
-      <p class="sub">Uses the day and parameters from the left panel. Same flights and same true delays, so differences come only from the forecast and the planner.</p>
-      <button id="runcmp">Run comparison</button>
-      <div class="chartbox" style="height:380px;margin-top:12px"><canvas id="cmpChart"></canvas></div>
-      <div class="scroll" style="margin-top:12px"><table id="cmpTable"></table></div>
-    </div>
-  </section>
+    <script>
+        // ------------------------------------------------------------------
+        // Parameters (sent to the Python model; see src/ffp/config.py)
+        // ------------------------------------------------------------------
+        const DEFAULTS = {
+            k_max: 3, max_delay: 55, max_hold: 40, max_detour: 8, eta: 7, speed_adj: 3, loiter_max: 10,
+            eta_decay: 1, sep_km: 50, sep_min: 5, fail_penalty: 0, delay_cost: 0, risk_aversion: 0,
+            rotate_leader: false, geometry: 'sphere', timing: 'slot', matcher: 'milp'
+        };
+        const PARAMS = { ...DEFAULTS };
+        // pct: shown in %, sent as a fraction
+        const CONTROLS = [
+            { key: 'k_max',      label: 'Max aircraft per formation',  min: 2, max: 4,   step: 1,   unit: '' },
+            { key: 'max_delay',  label: 'Max extra delay per flight',  min: 5, max: 120, step: 5,   unit: ' min' },
+            { key: 'max_hold',   label: 'Max ground hold',             min: 0, max: 90,  step: 5,   unit: ' min' },
+            { key: 'max_detour', label: 'Max detour',                  min: 1, max: 15,  step: 0.5, unit: ' %', pct: true },
+            { key: 'eta',        label: 'Follower drag reduction',     min: 1, max: 12,  step: 0.5, unit: ' %', pct: true },
+            { key: 'speed_adj',  label: 'Speed adjustment before RV',  min: 0, max: 6,   step: 0.5, unit: ' %', pct: true },
+            { key: 'loiter_max', label: 'Max loiter at RV',            min: 0, max: 30,  step: 1,   unit: ' min' },
+        ];
+        const CONTROLS_ADV = [
+            { key: 'eta_decay',     label: 'Rear-position factor (follower k: η·f^(k−1))', min: 0.5, max: 1, step: 0.05, unit: '' },
+            { key: 'sep_km',        label: 'Separation between rendezvous',  min: 0, max: 200,   step: 10,  unit: ' km' },
+            { key: 'sep_min',       label: 'Separation in time (0 = off)',   min: 0, max: 20,    step: 1,   unit: ' min' },
+            { key: 'fail_penalty',  label: 'Penalty per failed formation',   min: 0, max: 10000, step: 250, unit: ' kg' },
+            { key: 'delay_cost',    label: 'Delay cost (fuel-equivalent)',   min: 0, max: 200,   step: 5,   unit: ' kg/min' },
+            { key: 'risk_aversion', label: 'Risk aversion λ (expected planner)', min: 0, max: 1, step: 0.05, unit: '' },
+        ];
+        const SELECTS_ADV = [
+            { key: 'geometry', label: 'Distances', options: [['sphere', 'Great circle (sphere)'], ['planar', 'Planar projection (model v1)']] },
+            { key: 'timing',   label: 'Timing model', options: [['slot', 'Departure slots + speed + loiter'], ['tolerance', 'Fixed 10-min tolerance (model v1)']] },
+            { key: 'matcher',  label: 'Formation selection', options: [['milp', 'Exact set packing (MILP)'], ['greedy', 'Greedy heuristic'], ['networkx', 'Blossom matching (pairs, no separation)']] },
+        ];
 
-  <section class="panel" id="p-results">
-    <div class="card"><h2>E6: ablation, from model v1 to v2</h2><p class="sub">The first five groups add one component each (v1 → v2); the last three are variations of v2. 20 days, GBM (absolute loss).</p><div class="chartbox" style="height:360px"><canvas id="e6Chart"></canvas></div></div>
-    <div class="grid2">
-      <div class="card"><h2>E2: realised saving over 40 days</h2><p class="sub">Mean ± 95% CI, 80 flights per day, model v2.</p><div class="chartbox"><canvas id="e2Chart"></canvas></div></div>
-      <div class="card"><h2>E3: when does uncertainty-awareness pay?</h2><p class="sub">Realised saving vs. failure penalty.</p><div class="chartbox"><canvas id="e3fp"></canvas></div></div>
-      <div class="card"><h2>E3: fuel–delay trade-off</h2><p class="sub">Each point is a max-delay limit (expected planner).</p><div class="chartbox"><canvas id="e3par"></canvas></div></div>
-      <div class="card"><h2>E3: loiter time at the rendezvous</h2><p class="sub">Realised saving, deterministic vs expected.</p><div class="chartbox"><canvas id="e3tol"></canvas></div></div>
-    </div>
-    <div class="card"><h2>E1: prediction accuracy vs. decision-aware metric</h2><div class="scroll"><table id="e1"></table></div></div>
-    <div class="grid2">
-      <div class="card"><h2>E4: join/split solvers (pairs)</h2><div class="scroll"><table id="e4a"></table></div>
-        <h2 style="margin-top:14px">E4: convex surrogate vs. sphere (groups of 3)</h2><div class="scroll"><table id="e4s"></table></div></div>
-      <div class="card"><h2>E4: group selection</h2><div class="scroll"><table id="e4b"></table></div></div>
-    </div>
-    <div class="card"><h2>E5: choosing the forecast quantile by decision vs. by RMSE</h2><div class="scroll"><table id="e5"></table></div></div>
-    <div class="card"><h2>E6: ablation table</h2><div class="scroll"><table id="e6"></table></div></div>
-  </section>
+        const GROUP_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#a855f7', '#ec4899', '#06b6d4', '#84cc16', '#f97316', '#6366f1', '#14b8a6', '#eab308', '#f43f5e'];
+        const groupName = (i) => (i < 26 ? '' : String.fromCharCode(64 + Math.floor(i / 26))) + String.fromCharCode(65 + (i % 26));
+        const groupColor = (i) => GROUP_COLORS[i % GROUP_COLORS.length];
+        const SOLO_COLOR = '#cbd5e1';
+        let V = 15;   // cruise speed [km/min], updated from the server
 
-  <section class="panel" id="p-verify">
-    <div class="card">
-      <h2>Live numerical checks</h2>
-      <p class="sub">Computed now by the Python service against closed-form or known answers.</p>
-      <button id="runver">Run checks</button>
-      <div style="margin-top:12px"><table id="ver"></table></div>
-    </div>
-  </section>
-</main>
-</div>
-
-<script>
-const $ = id => document.getElementById(id);
-const PARAMS = ["k_max","geometry","timing","eta","eta_decay","max_delay","max_hold","max_detour","sep_km","sep_min",
-                "speed_adj","loiter_max","sync_tol","fail_penalty","delay_cost","risk_aversion"];
-const DEFAULTS = {seed:1000,n_flights:80,model:"GBM (absolute loss)",mode:"expected",matcher:"milp",k_max:3,geometry:"sphere",
-  timing:"slot",rotate_leader:false,eta:0.07,eta_decay:1,max_delay:55,max_hold:40,max_detour:0.08,sep_km:50,sep_min:5,
-  speed_adj:0.03,loiter_max:10,sync_tol:10,fail_penalty:0,delay_cost:0,risk_aversion:0};
-const V1 = {k_max:2, geometry:"planar", timing:"tolerance", sep_km:0, sep_min:0, rotate_leader:false, eta_decay:1};
-let lastPlan = null, reqId = 0, charts = {}, debounce = null, groupLayers = {};
-const fmt = (x, d=1) => x == null || Number.isNaN(x) ? "–" : Number(x).toLocaleString("en-US",{maximumFractionDigits:d,minimumFractionDigits:d});
-const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const STATUS_COL = {full:"#1D9E75", partial:"#EF9F27", failed:"#D85A30"};
-
-function status(msg, kind) { const s = $("status"); s.className = "status " + (kind||""); s.textContent = msg || ""; }
-async function api(path) {
-  const r = await fetch(path); const j = await r.json();
-  if (!r.ok || j.error) throw new Error(j.error || r.statusText);
-  return j;
-}
-function setVal(k, v) { const el = $(k); if (el.type === "checkbox") el.checked = !!v; else el.value = v; }
-function query() {
-  const q = new URLSearchParams();
-  ["seed","n_flights","model","mode","matcher",...PARAMS].forEach(k => q.set(k, $(k).value));
-  q.set("rotate_leader", $("rotate_leader").checked ? "1" : "0");
-  return q.toString();
-}
-function syncOutputs() {
-  document.querySelectorAll("output[data-for]").forEach(o => {
-    const v = parseFloat($(o.dataset.for).value);
-    o.textContent = o.dataset.fmt === "pct" ? (v*100).toFixed(0) + " %" : o.dataset.fmt === "pct1" ? (v*100).toFixed(1) + " %" : v + (o.dataset.unit || "");
-  });
-  const m = $("mode").value;
-  $("modehint").textContent = {expected:"Values each formation by its expected realised saving, simulating the forecast's error distribution.",
-    deterministic:"Assumes the forecast is exact: every planned formation is valued at its full saving.",
-    oracle:"Plans with the true delays. This is the best achievable result, for reference."}[m];
-  $("model").disabled = m === "oracle";
-  const tol = $("timing").value === "tolerance";
-  $("sync_tol").disabled = !tol; $("speed_adj").disabled = tol; $("loiter_max").disabled = tol;
-}
-
-// ---------- great circles ----------
-function slerp(a, b, f) {
-  const r = Math.PI/180, v = ([la, lo]) => [Math.cos(la*r)*Math.cos(lo*r), Math.cos(la*r)*Math.sin(lo*r), Math.sin(la*r)];
-  const A = v(a), B = v(b), d = Math.min(1, Math.max(-1, A[0]*B[0]+A[1]*B[1]+A[2]*B[2])), w = Math.acos(d);
-  if (w < 1e-9) return a;
-  const k1 = Math.sin((1-f)*w)/Math.sin(w), k2 = Math.sin(f*w)/Math.sin(w), x = A.map((_,i) => k1*A[i]+k2*B[i]);
-  return [Math.asin(x[2])/r, Math.atan2(x[1], x[0])/r];
-}
-const gc = (a, b, n=24) => Array.from({length:n+1}, (_, i) => slerp(a, b, i/n));
-
-// ---------- map ----------
-const map = L.map("map").setView([45, -40], 3);
-L.tileLayer("https://{s}.basemap.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
-  {attribution:"© OpenStreetMap contributors © CARTO", maxZoom:8}).addTo(map);
-const layer = L.layerGroup().addTo(map), apLayer = L.layerGroup().addTo(map);
-
-function drawAirports(meta) {
-  apLayer.clearLayers();
-  for (const [code, a] of Object.entries(meta.airports)) {
-    L.circleMarker(a.latlon, {radius: 3 + 5*a.congestion, color:"#444", weight:1, fillColor:"#fff", fillOpacity:1})
-      .bindTooltip(`${code} · congestion ${a.congestion}`).addTo(apLayer);
-    L.marker(a.latlon, {icon: L.divIcon({className:"", html:`<div style="font-size:11px;color:#444;transform:translate(8px,-6px)">${code}</div>`})}).addTo(apLayer);
-  }
-}
-function drawPlan(d) {
-  layer.clearLayers(); groupLayers = {};
-  const dir = $("dir").value, F = d.flights;
-  if ($("showSolo").checked) F.filter(f => f.group == null && (dir==="all"||f.direction===dir)).forEach(f =>
-    L.polyline(gc(f.o, f.d), {color:"#999", weight:1, dashArray:"3 4", opacity:.6}).addTo(layer));
-  d.groups.forEach((g, k) => {
-    if (dir !== "all" && F[g.members[0]].direction !== dir) return;
-    const col = STATUS_COL[g.status], parts = [];
-    g.members_detail.forEach(m => {
-      const f = F[m.flight];
-      parts.push(L.polyline(gc(f.o, g.J, 12), {color: m.joined ? "#888" : "#D85A30", weight:1.2, dashArray: m.joined ? null : "4 3"}));
-      parts.push(L.polyline(gc(g.S, f.d, 12), {color:"#888", weight:1.2}));
-    });
-    parts.push(L.polyline(gc(g.J, g.S), {color:col, weight: 1 + 1.6*g.K, opacity:.85}));
-    parts.push(L.circleMarker(g.J, {radius:3, color:col, fillOpacity:1}), L.circleMarker(g.S, {radius:3, color:col, fillOpacity:1}));
-    groupLayers[k] = L.featureGroup(parts).bindTooltip(g.order.map(i => `${F[i].origin}→${F[i].dest}`).join(" + "))
-      .on("click", () => selectGroup(k)).addTo(layer);
-  });
-}
-
-// ---------- plan rendering ----------
-function renderKPIs(d) {
-  const s = d.summary, o = d.oracle;
-  const sizes = Object.entries(s.groups_by_size || {}).map(([k,v]) => `${v}×${k}`).join(", ") || "none";
-  const cards = [
-    ["Realised fuel saving", fmt(s.saving_pct,2) + " %", fmt(s.saving_kg/1000,1) + " t of " + fmt(s.solo_fuel_kg/1000,0) + " t"],
-    ["Oracle (perfect delays)", fmt(o.saving_pct,2) + " %", "gap " + fmt(o.saving_pct - s.saving_pct,2) + " pp"],
-    ["Planned vs realised", fmt(s.planned_value_kg/1000,1) + " t", "planner expected; got " + fmt(s.saving_kg/1000,1) + " t"],
-    ["Formations", s.n_groups, sizes + " aircraft"],
-    ["Aircraft in formation", s.n_in_formation + " / " + d.flights.length, fmt(100*(s.success_rate||0),0) + " % of formations fully met"],
-    ["Extra delay (in formation)", fmt(s.mean_extra_delay_paired,1) + " min", "realised, mean per aircraft"],
-    ["Candidates", s.candidate_edges, `feasible groups · ${s.separation_conflicts} separation conflicts · ${d.elapsed_s} s`],
-  ];
-  $("kpis").innerHTML = cards.map(([l,v,sub]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`).join("");
-}
-function table(el, cols, rows, onclick) {
-  el.innerHTML = `<thead><tr>${cols.map(c => `<th class="${c.l?'l':''}">${c.h}</th>`).join("")}</tr></thead><tbody>` +
-    rows.map((r,k) => `<tr data-k="${k}">${cols.map(c => `<td class="${c.l?'l':''}">${c.f(r)}</td>`).join("")}</tr>`).join("") + "</tbody>";
-  if (onclick) el.querySelectorAll("tbody tr").forEach(tr => tr.onclick = () => onclick(+tr.dataset.k));
-  el.querySelectorAll("th").forEach((th, ci) => th.onclick = () => {
-    const tb = el.tBodies[0], rs = [...tb.rows], asc = th.dataset.asc !== "1"; th.dataset.asc = asc ? "1" : "0";
-    rs.sort((a,b) => { const x = a.cells[ci].textContent, y = b.cells[ci].textContent, nx = parseFloat(x.replace(/,/g,"")), ny = parseFloat(y.replace(/,/g,""));
-      const c = (!isNaN(nx) && !isNaN(ny)) ? nx - ny : x.localeCompare(y); return asc ? c : -c; });
-    rs.forEach(r => tb.appendChild(r));
-  });
-}
-const statusHtml = g => g.status === "full" ? '<span class="ok">all met</span>' : g.status === "partial" ? `<span class="warn">${g.n_joined}/${g.K} met</span>` : '<span class="bad">missed</span>';
-function renderPlan(d) {
-  renderKPIs(d); drawPlan(d); const F = d.flights;
-  const rt = f => `${f.origin}→${f.dest}`;
-  table($("groups"), [
-    {h:"Formation (leader first)", l:1, f:g => g.order.map(i => rt(F[i])).join(" + ")}, {h:"Size", f:g => g.K},
-    {h:"Shared km", f:g => fmt(g.shared_km,0)}, {h:"Value kg", f:g => fmt(g.value_kg,0)},
-    {h:"Max hold", f:g => fmt(Math.max(...g.members_detail.map(m => m.hold)),0)},
-    {h:"Result", f:statusHtml}, {h:"Realised kg", f:g => fmt(g.realised_kg,0)},
-  ], d.groups, selectGroup);
-  table($("flights"), [
-    {h:"#", f:f => f.id}, {h:"Route", l:1, f:rt}, {h:"Dir", l:1, f:f => f.direction}, {h:"Aircraft", l:1, f:f => f.aircraft},
-    {h:"Airline", l:1, f:f => f.airline}, {h:"Sched +min", f:f => fmt(f.sched_min,0)}, {h:"Weather", f:f => fmt(f.weather,2)},
-    {h:"Pred. delay", f:f => fmt(f.pred_delay,1)}, {h:"True delay", f:f => fmt(f.true_delay,1)},
-    {h:"Error", f:f => fmt(f.true_delay - f.pred_delay,1)}, {h:"Formation", l:1, f:f => f.group == null ? "" : "#" + (f.group+1)},
-  ], F);
-  $("detail").innerHTML = '<span class="hint">Select a formation.</span>';
-}
-function selectGroup(k) {
-  if (!lastPlan) return;
-  const g = lastPlan.groups[k], F = lastPlan.flights, P = lastPlan.params;
-  document.querySelectorAll("#groups tbody tr").forEach(tr => tr.classList.toggle("sel", +tr.dataset.k === k));
-  if (groupLayers[k]) map.fitBounds(groupLayers[k].getBounds(), {padding:[40,40], maxZoom:5});
-  const byF = Object.fromEntries(g.members_detail.map(m => [m.flight, m]));
-  const rows = g.order.map((i, pos) => { const m = byF[i], f = F[i];
-    return `<tr><td class="l">${pos === 0 && !P.rotate_leader ? "Leader" : P.rotate_leader ? "Rotating" : "Follower " + pos}</td>
-      <td class="l">${f.origin}→${f.dest}</td><td class="l">${f.aircraft}</td><td>${fmt(100*m.eta,1)} %</td><td>${fmt(m.hold,1)}</td>
-      <td>${fmt(m.error,1)}</td><td>${m.joined ? '<span class="ok">yes</span>' : '<span class="bad">no</span>'}</td><td>${fmt(m.induced_delay,1)}</td></tr>`; }).join("");
-  $("detail").innerHTML = `
-    <b>Join J:</b> ${g.J[0].toFixed(2)}°, ${g.J[1].toFixed(2)}° · <b>Split S:</b> ${g.S[0].toFixed(2)}°, ${g.S[1].toFixed(2)}° · <b>shared:</b> ${fmt(g.shared_km,0)} km<br>
-    <b>Saving if all join:</b> ${fmt(g.saving_if_all_join_kg,0)} kg · <b>planner's value:</b> ${fmt(g.value_kg,0)} kg (${P.mode})<br>
-    <b>Planned meeting:</b> T+${fmt(g.meet_T_plan,1)} min · <b>actual:</b> ${g.meet_T_real == null ? "–" : "T+" + fmt(g.meet_T_real,1) + " min"} · ${statusHtml(g)}<br>
-    <b>Realised saving:</b> ${fmt(g.realised_kg,0)} kg
-    <table style="margin-top:8px"><thead><tr><th class="l">Role</th><th class="l">Route</th><th class="l">Type</th><th>Benefit</th><th>Hold</th><th>Forecast error</th><th>Joined</th><th>Extra delay</th></tr></thead><tbody>${rows}</tbody></table>`;
-}
-async function runPlan() {
-  const id = ++reqId; status("Solving…", "busy"); $("run").disabled = true;
-  try {
-    const d = await api("/api/plan?" + query());
-    if (id !== reqId) return;               // a newer request superseded this one
-    lastPlan = d; renderPlan(d); status("");
-  } catch (e) { if (id === reqId) status("Request failed: " + e.message, "err"); }
-  finally { if (id === reqId) $("run").disabled = false; }
-}
-function invalidate() {
-  clearTimeout(debounce); debounce = setTimeout(runPlan, 400);
-  if (charts.cmp) { charts.cmp.destroy(); delete charts.cmp; $("cmpTable").innerHTML = ""; }
-}
-
-// ---------- compare ----------
-async function runCompare() {
-  $("runcmp").disabled = true; status("Running all planners on this day…", "busy");
-  try {
-    const d = await api("/api/compare?" + query());
-    const rows = d.rows.sort((a,b) => b.saving_pct - a.saving_pct);
-    if (charts.cmp) charts.cmp.destroy();
-    charts.cmp = new Chart($("cmpChart"), {type:"bar", data:{labels: rows.map(r => r.model + " | " + r.mode),
-      datasets:[{label:"realised saving %", data: rows.map(r => r.saving_pct),
-        backgroundColor: rows.map(r => r.mode==="oracle" ? "#444" : r.mode==="expected" ? "#1D9E75" : "#185FA5")}]},
-      options:{indexAxis:"y", maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{x:{title:{display:true,text:"realised fuel saving [% of solo fuel]"}}}}});
-    table($("cmpTable"), [{h:"Predictor", l:1, f:r => r.model}, {h:"Planner", l:1, f:r => r.mode},
-      {h:"Saving %", f:r => fmt(r.saving_pct,2)}, {h:"Saved t", f:r => fmt(r.saving_kg/1000,1)},
-      {h:"Planned t", f:r => fmt(r.planned_value_kg/1000,1)}, {h:"Formations", f:r => r.n_groups},
-      {h:"Aircraft in formation", f:r => r.n_in_formation}, {h:"Fully met", f:r => fmt(100*(r.success_rate||0),0) + " %"}], rows);
-    status("");
-  } catch (e) { status("Comparison failed: " + e.message, "err"); }
-  finally { $("runcmp").disabled = false; }
-}
-
-// ---------- saved experiment results ----------
-async function loadResults() {
-  if (charts.loaded) return;
-  try {
-    const R = await api("/api/results"); charts.loaded = true;
-    if (R.e6) {
-      const names = [...new Set(R.e6.map(r => r.variant))];
-      const ds = [["deterministic","#185FA5"],["expected","#1D9E75"],["oracle","#444444"]].map(([m,c]) => ({label:m, backgroundColor:c,
-        data: names.map(n => (R.e6.find(r => r.variant===n && r.mode===m) || {}).saving_pct)}));
-      charts.e6 = new Chart($("e6Chart"), {type:"bar", data:{labels:names, datasets:ds}, options:{maintainAspectRatio:false,
-        scales:{y:{title:{display:true,text:"realised saving [%]"}}, x:{ticks:{font:{size:10}}}}}});
-    }
-    if (R.e2) {
-      const e2 = R.e2.filter(r => !r.planner.startsWith("oracle")).sort((a,b) => b.saving_pct - a.saving_pct);
-      const orc = R.e2.find(r => r.planner.startsWith("oracle"));
-      charts.e2 = new Chart($("e2Chart"), {type:"bar", data:{labels:e2.map(r => r.planner), datasets:[
-        {label:"saving %", data:e2.map(r => r.saving_pct), backgroundColor:e2.map(r => r.planner.includes("expected") ? "#1D9E75" : "#185FA5")}]},
-        options:{indexAxis:"y", maintainAspectRatio:false, plugins:{legend:{display:false},
-          tooltip:{callbacks:{label:c => `${fmt(c.raw,2)} % ± ${fmt(e2[c.dataIndex].ci95,2)}`}},
-          title:{display:!!orc, text: orc ? `oracle: ${fmt(orc.saving_pct,2)} %` : ""}},
-          scales:{x:{min:0, title:{display:true,text:"realised saving [%]"}}}}});
-    }
-    if (R.e3) {
-      const line = (sweep, mode, model) => R.e3.filter(r => r.sweep===sweep && r.mode===mode && (!model || r.model===model)).sort((a,b)=>a.value-b.value);
-      const ds = sweep => {
-        const out = [];
-        for (const model of ["GBM (absolute loss)","GBM (squared loss)"]) for (const mode of ["deterministic","expected"]) {
-          const pts = line(sweep, mode, model); if (!pts.length) continue;
-          out.push({label:`${model.replace(" loss","")} | ${mode}`, data:pts.map(r => ({x:r.value, y:r.saving_pct})),
-            borderColor: mode==="expected" ? (model.includes("abs") ? "#1D9E75" : "#5DCAA5") : (model.includes("abs") ? "#185FA5" : "#85B7EB"),
-            borderDash: mode==="expected" ? [5,4] : [], tension:.2});
+        // ------------------------------------------------------------------
+        // Geometry helpers (great-circle on a sphere)
+        // ------------------------------------------------------------------
+        const D2R = Math.PI / 180, R2D = 180 / Math.PI, R_EARTH = 6371;
+        const toVec = ([lat, lon]) => { const p = lat * D2R, l = lon * D2R; return [Math.cos(p) * Math.cos(l), Math.cos(p) * Math.sin(l), Math.sin(p)]; };
+        const toLL = (v) => [Math.asin(Math.max(-1, Math.min(1, v[2]))) * R2D, Math.atan2(v[1], v[0]) * R2D];
+        function distKm(a, b) {
+            const dLat = (b[0] - a[0]) * D2R, dLon = (b[1] - a[1]) * D2R;
+            const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * D2R) * Math.cos(b[0] * D2R) * Math.sin(dLon / 2) ** 2;
+            return 2 * R_EARTH * Math.asin(Math.min(1, Math.sqrt(h)));
         }
-        const o = line(sweep, "oracle"); if (o.length) out.push({label:"oracle", data:o.map(r => ({x:r.value,y:r.saving_pct})), borderColor:"#444", borderDash:[2,3]});
-        return out;
-      };
-      const lin = (el, data, xt) => new Chart(el, {type:"line", data:{datasets:data}, options:{maintainAspectRatio:false, parsing:false,
-        scales:{x:{type:"linear", title:{display:true,text:xt}}, y:{title:{display:true,text:"realised saving [%]"}}}, plugins:{legend:{labels:{boxWidth:12,font:{size:11}}}}}});
-      charts.fp = lin($("e3fp"), ds("fail_penalty"), "failure penalty [kg]");
-      charts.tol = lin($("e3tol"), ds("loiter_max"), "max loiter at the rendezvous [min]");
-      const par = ["GBM (absolute loss)","GBM (squared loss)"].map((m,k) => ({label:m, data: line("max_delay","expected",m).map(r => ({x:r.extra_delay_min, y:r.saving_pct, v:r.value})),
-        borderColor: k ? "#D85A30" : "#185FA5", tension:.2}));
-      charts.par = new Chart($("e3par"), {type:"line", data:{datasets:par}, options:{maintainAspectRatio:false, parsing:false,
-        plugins:{tooltip:{callbacks:{label:c => `max delay ${c.raw.v} min: ${fmt(c.raw.y,2)} % at ${fmt(c.raw.x,1)} min`}}},
-        scales:{x:{type:"linear", title:{display:true,text:"mean extra delay of aircraft in formation [min]"}}, y:{title:{display:true,text:"realised saving [%]"}}}}});
-    }
-    const num = x => typeof x !== "number" ? esc(x ?? "–") : Number.isInteger(x) ? x.toLocaleString("en-US")
-      : (Math.abs(x) < 1e-3 && x !== 0) ? x.toExponential(1) : fmt(x, 3);
-    const gen = (el, rows) => { if (!rows || !rows.length) { el.innerHTML = '<tr><td class="l hint">not run yet</td></tr>'; return; }
-      const cols = Object.keys(rows[0]);
-      table(el, cols.map((c,i) => ({h:c, l:i===0 || typeof rows[0][c]==="string", f:r => num(r[c])})), rows); };
-    gen($("e1"), R.e1); gen($("e4a"), R.e4_sub); gen($("e4s"), R.e4_sphere); gen($("e4b"), R.e4_match); gen($("e5"), R.e5); gen($("e6"), R.e6);
-  } catch (e) { status("Could not load results: " + e.message, "err"); }
-}
+        function gcPoint(a, b, f) {
+            const A = toVec(a), B = toVec(b);
+            const dot = Math.max(-1, Math.min(1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2]));
+            const w = Math.acos(dot);
+            if (w < 1e-9) return a;
+            const s = Math.sin(w), k1 = Math.sin((1 - f) * w) / s, k2 = Math.sin(f * w) / s;
+            return toLL([k1 * A[0] + k2 * B[0], k1 * A[1] + k2 * B[1], k1 * A[2] + k2 * B[2]]);
+        }
 
-// ---------- verification ----------
-async function runVerify() {
-  $("runver").disabled = true;
-  try {
-    const d = await api("/api/verify");
-    table($("ver"), [{h:"Check", l:1, f:c => esc(c.check)}, {h:"Expected", l:1, f:c => esc(c.expected)},
-      {h:"Computed", l:1, f:c => esc(c.computed)}, {h:"Result", f:c => c.pass ? '<span class="ok">pass</span>' : '<span class="bad">fail</span>'}], d.checks);
-  } catch (e) { status("Verification failed: " + e.message, "err"); }
-  finally { $("runver").disabled = false; }
-}
+        // ------------------------------------------------------------------
+        // State: everything below comes from the Python model (/api/plan)
+        // ------------------------------------------------------------------
+        let AIRPORTS = {};          // code -> {latlon, congestion}
+        let PLAN = null;            // last /api/plan response
+        let FLIGHTS = [];           // flights shown (selected direction)
+        let GROUPS = [];            // formations shown (selected direction)
+        let isOptimized = true;
+        let reqId = 0, debounce = null;
 
-// ---------- export ----------
-function download(name, text, type) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text],{type})); a.download = name; a.click(); }
-$("exjson").onclick = () => lastPlan && download(`plan_day${lastPlan.params.seed}.json`, JSON.stringify(lastPlan, null, 2), "application/json");
-$("excsv").onclick = () => {
-  if (!lastPlan) return; const F = lastPlan.flights;
-  const head = "formation,size,members_leader_first,J_lat,J_lon,S_lat,S_lon,shared_km,value_kg,saving_if_all_join_kg,status,n_joined,realised_kg";
-  const rows = lastPlan.groups.map((g,k) => [k+1, g.K, g.order.map(i => `${F[i].origin}-${F[i].dest}`).join(" + "), ...g.J, ...g.S,
-    g.shared_km, g.value_kg, g.saving_if_all_join_kg, g.status, g.n_joined, g.realised_kg].join(","));
-  download(`formations_day${lastPlan.params.seed}.csv`, [head, ...rows].join("\n"), "text/csv");
-};
+        const fmt = (n) => Math.round(n).toLocaleString('en-US');
+        const fmt1 = (n) => (n == null ? '–' : Number(n).toFixed(1));
+        const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        const flightId = (f) => `${f.airline.replace('AL', 'P')}${String(101 + f.id)}`;
 
-// ---------- wiring ----------
-document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
-  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x===t));
-  document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.id === "p-" + t.dataset.p));
-  if (t.dataset.p === "plan") setTimeout(() => map.invalidateSize(), 50);
-  if (t.dataset.p === "results") loadResults();
-  if (t.dataset.p === "verify" && !$("ver").innerHTML) runVerify();
-});
-["seed","n_flights","model","mode","matcher","rotate_leader",...PARAMS].forEach(k => $(k).addEventListener("input", () => { syncOutputs(); invalidate(); }));
-$("run").onclick = runPlan; $("runcmp").onclick = runCompare; $("runver").onclick = runVerify;
-$("showSolo").onchange = $("dir").onchange = () => lastPlan && drawPlan(lastPlan);
-$("reset").onclick = () => { for (const [k,v] of Object.entries(DEFAULTS)) setVal(k, v); syncOutputs(); invalidate(); };
-$("v1").onclick = () => { for (const [k,v] of Object.entries(V1)) setVal(k, v); syncOutputs(); invalidate(); };
+        async function api(path) {
+            const r = await fetch(path); const j = await r.json();
+            if (!r.ok || j.error) throw new Error(j.error || r.statusText);
+            return j;
+        }
+        function query(extra = {}) {
+            const q = new URLSearchParams();
+            q.set('seed', document.getElementById('seed').value);
+            q.set('model', document.getElementById('model').value);
+            q.set('mode', document.getElementById('mode').value);
+            for (const [k, v] of Object.entries(PARAMS)) {
+                const c = [...CONTROLS, ...CONTROLS_ADV].find(x => x.key === k);
+                if (k === 'rotate_leader') q.set(k, v ? '1' : '0');
+                else q.set(k, c && c.pct ? v / 100 : v);
+            }
+            for (const [k, v] of Object.entries(extra)) q.set(k, v);
+            return q.toString();
+        }
 
-(async () => {
-  try {
-    const m = await api("/api/meta");
-    $("model").innerHTML = m.models.map(n => `<option>${esc(n)}</option>`).join("");
-    $("model").value = DEFAULTS.model;
-    drawAirports(m);
-    map.fitBounds(Object.values(m.airports).map(a => a.latlon), {padding:[30,30]});
-    $("conn").textContent = "connected to local Python service";
-    syncOutputs(); runPlan();
-  } catch (e) {
-    $("conn").textContent = "not connected";
-    status("Cannot reach the Python service. Start it with:  python dashboard/server.py  and open http://localhost:8000", "err");
-  }
-})();
-</script>
+        async function replan() {
+            const id = ++reqId;
+            document.getElementById('loading').classList.remove('hidden');
+            try {
+                const d = await api('/api/plan?' + query());
+                if (id !== reqId) return;                       // a newer request superseded this one
+                PLAN = d; V = d.params.speed_kmpm || 15;
+                selectDirection();
+                updateUI();
+            } catch (e) {
+                if (id === reqId) showError(e.message);
+            } finally {
+                if (id === reqId) document.getElementById('loading').classList.add('hidden');
+            }
+        }
+        function scheduleReplan() { clearTimeout(debounce); debounce = setTimeout(replan, 350); }
+
+        function selectDirection() {
+            const dir = document.getElementById('dir').value;
+            FLIGHTS = PLAN.flights.filter(f => f.direction === dir);
+            GROUPS = PLAN.groups.filter(g => PLAN.flights[g.members[0]].direction === dir)
+                                .map((g, i) => ({ ...g, id: i }));
+            const inGroup = {};
+            GROUPS.forEach(g => g.members_detail.forEach(m => { inGroup[m.flight] = g; }));
+            FLIGHTS.forEach(f => { f.g = inGroup[f.id] || null; });
+        }
+
+        function showError(msg) {
+            const banner = document.getElementById('status-banner');
+            banner.className = 'p-4 rounded-xl mb-6 border bg-red-900/20 border-red-500/30';
+            document.getElementById('status-icon').innerHTML = ICONS.activity;
+            document.getElementById('status-title').className = 'font-semibold text-red-300';
+            document.getElementById('status-title').innerText = 'Model request failed';
+            document.getElementById('status-desc').innerText = msg;
+        }
+
+        // ------------------------------------------------------------------
+        // Map projection (Mercator) and views
+        // ------------------------------------------------------------------
+        const MAP_W = 3600, KY = MAP_W / (2 * Math.PI);
+        const MY = (lat) => Math.log(Math.tan(Math.PI / 4 + lat * D2R / 2));
+        const MY80 = MY(80);
+        const projectX = (lon) => (lon + 180) * 10;
+        const projectY = (lat) => (MY80 - MY(Math.max(-60, Math.min(85, lat)))) * KY;
+        const P2 = (ll) => `${projectX(ll[1]).toFixed(1)} ${projectY(ll[0]).toFixed(1)}`;
+        const VIEWS = {
+            atlantic: { x: projectX(-104), y: projectY(63), w: projectX(22) - projectX(-104), h: projectY(18) - projectY(63) },
+            world:    { x: 0, y: 0, w: MAP_W, h: projectY(-56) }
+        };
+        let view = { ...VIEWS.atlantic }, tween = null;
+        const unit = () => view.w / 1100;
+
+        // ------------------------------------------------------------------
+        // Flight timelines from the executed plan
+        //   solo     : ready -> destination
+        //   grouped  : ground hold -> approach to RV (speed control / loiter) -> shared -> exit
+        //   missed   : ground hold -> RV (formation missed) -> direct to destination
+        // ------------------------------------------------------------------
+        let TL = {}, tStart = 0, tEnd = 1;
+
+        function buildTimelines() {
+            TL = {};
+            FLIGHTS.forEach(f => {
+                const ready = f.sched_min + f.true_delay;
+                TL[f.id] = { group: null, rank: 0, legs: [{ t0: ready, t1: ready + distKm(f.o, f.d) / V, a: f.o, b: f.d, kind: 'solo' }] };
+            });
+            if (isOptimized) {
+                GROUPS.forEach(g => {
+                    const joined = g.order.filter(i => g.members_detail.find(m => m.flight === i).joined);
+                    const tMeet = g.meet_T_real;
+                    g.Ts = tMeet == null ? null : tMeet + distKm(g.J, g.S) / V;
+                    g.members_detail.forEach(m => {
+                        const f = PLAN.flights[m.flight];
+                        const ready = f.sched_min + f.true_delay;
+                        const legs = [{ t0: ready, t1: m.dep, a: f.o, b: f.o, kind: 'hold' }];
+                        if (m.joined && tMeet != null) {
+                            legs.push({ t0: m.dep, t1: tMeet, a: f.o, b: g.J, kind: 'approach' });
+                            legs.push({ t0: tMeet, t1: g.Ts, a: g.J, b: g.S, kind: 'shared' });
+                            legs.push({ t0: g.Ts, t1: g.Ts + distKm(g.S, f.d) / V, a: g.S, b: f.d, kind: 'exit' });
+                        } else {
+                            const tJ = m.dep + distKm(f.o, g.J) / V;
+                            legs.push({ t0: m.dep, t1: tJ, a: f.o, b: g.J, kind: 'approach' });
+                            legs.push({ t0: tJ, t1: tJ + distKm(g.J, f.d) / V, a: g.J, b: f.d, kind: 'missed' });
+                        }
+                        TL[m.flight] = { group: g, rank: Math.max(0, joined.indexOf(m.flight)), joined: m.joined, legs };
+                    });
+                });
+            }
+            const all = Object.values(TL);
+            tStart = Math.min(...all.map(t => t.legs[0].t0)) - 6;
+            tEnd = Math.max(...all.map(t => t.legs[t.legs.length - 1].t1)) + 15;
+        }
+
+        function posAt(i, t) {
+            const L = TL[i].legs;
+            if (t < L[0].t0) return null;
+            for (let li = 0; li < L.length; li++) {
+                const lg = L[li];
+                if (t <= lg.t1 || li === L.length - 1) {
+                    const dur = lg.t1 - lg.t0;
+                    const p = dur > 1e-9 ? Math.max(0, Math.min(1, (t - lg.t0) / dur)) : 1;
+                    const pos = lg.kind === 'hold' ? lg.a : gcPoint(lg.a, lg.b, p);
+                    const parked = lg.kind === 'hold' || (li === L.length - 1 && t >= lg.t1);
+                    return { pos, li, p, lg, parked };
+                }
+            }
+            return null;
+        }
+        function headingOf(i, st) {
+            const L = TL[i].legs;
+            let lg = st.lg, p = st.p;
+            if (lg.kind === 'hold') { lg = L[st.li + 1] || lg; p = 0; }
+            if (distKm(lg.a, lg.b) < 1) { lg = L.find(x => distKm(x.a, x.b) >= 1) || lg; }
+            const p1 = Math.min(0.98, p), p2 = p1 + 0.02;
+            const a = gcPoint(lg.a, lg.b, p1), b = gcPoint(lg.a, lg.b, p2);
+            return Math.atan2(projectY(b[0]) - projectY(a[0]), projectX(b[1]) - projectX(a[1])) * R2D;
+        }
+        const smooth = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+
+        // ------------------------------------------------------------------
+        // UI
+        // ------------------------------------------------------------------
+        const ICONS = {
+            checkCircle: `<svg class="text-blue-400 w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>`,
+            activity: `<svg class="text-gray-400 w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>`,
+            nav: `<svg class="w-4 h-4 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"></polygon></svg>`,
+            clock: `<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>`,
+            wind: `<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"></path></svg>`,
+            fuel: `<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22v-8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v8"/><path d="M14 22V10c0-3.3-2.7-6-6-6s-6 2.7-6 6v12"/><path d="M8 2v2"/><path d="M8 8v.01"/></svg>`,
+            target: `<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>`,
+            play: `<svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="currentColor"><polygon points="8 5 19 12 8 19 8 5"/></svg>`,
+            pause: `<svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>`
+        };
+
+        const BASE_RATE = 16;            // simulated minutes per real second at 1x
+        let simT = 0, playing = true, speed = 1, holdUntil = 0, lastTs = 0;
+        const SPEEDS = [0.5, 1, 2, 4];
+
+        function gcPath(a, b, steps = 28) {
+            let d = `M ${P2(a)}`;
+            for (let i = 1; i <= steps; i++) d += ` L ${P2(gcPoint(a, b, i / steps))}`;
+            return d;
+        }
+
+        function sliderHTML(c) {
+            return `
+                <div class="mb-3">
+                    <div class="flex justify-between text-xs text-gray-400 mb-1">
+                        <span>${c.label}</span>
+                        <span id="val-${c.key}" class="font-mono text-gray-200">${PARAMS[c.key]}${c.unit}</span>
+                    </div>
+                    <input id="in-${c.key}" type="range" min="${c.min}" max="${c.max}" step="${c.step}" value="${PARAMS[c.key]}"
+                           class="w-full accent-blue-500" oninput="onParam('${c.key}', this.value)">
+                </div>`;
+        }
+        function renderControls() {
+            document.getElementById('controls').innerHTML = CONTROLS.map(sliderHTML).join('') + `
+                <label class="flex items-center gap-2 text-xs text-gray-400 cursor-pointer select-none">
+                    <input id="in-rotate_leader" type="checkbox" class="accent-blue-500" onchange="onRotate(this.checked)">
+                    Rotate the leader (flock-style, benefit shared by all)
+                </label>`;
+            document.getElementById('controls-adv').innerHTML = CONTROLS_ADV.map(sliderHTML).join('') +
+                SELECTS_ADV.map(s => `
+                    <label class="block text-xs text-gray-400 mb-3">${s.label}
+                        <select id="in-${s.key}" class="dark mt-1" onchange="onSelect('${s.key}', this.value)">
+                            ${s.options.map(([v, l]) => `<option value="${v}" ${PARAMS[s.key] === v ? 'selected' : ''}>${l}</option>`).join('')}
+                        </select>
+                    </label>`).join('');
+            document.getElementById('speed-btns').innerHTML = SPEEDS.map(s =>
+                `<button data-speed="${s}" onclick="setSpeed(${s})" class="px-2 py-1 rounded text-[11px] font-semibold transition-colors">${s}×</button>`).join('');
+        }
+        function onParam(key, value) {
+            PARAMS[key] = parseFloat(value);
+            const c = [...CONTROLS, ...CONTROLS_ADV].find(x => x.key === key);
+            document.getElementById('val-' + key).innerText = PARAMS[key] + c.unit;
+            if (key === 'k_max') document.getElementById('txt-kmax').innerText = PARAMS.k_max;
+            isOptimized = true; scheduleReplan();
+        }
+        function onRotate(val) { PARAMS.rotate_leader = val; isOptimized = true; scheduleReplan(); }
+        function onSelect(key, val) { PARAMS[key] = val; isOptimized = true; scheduleReplan(); }
+        function resetParams() {
+            Object.assign(PARAMS, DEFAULTS);
+            renderControls();
+            document.getElementById('txt-kmax').innerText = PARAMS.k_max;
+            scheduleReplan();
+        }
+        function setOptimized(val) { isOptimized = val; if (PLAN) updateUI(); }
+
+        function togglePlay() { playing = !playing; holdUntil = 0; updatePlayerUI(); }
+        function restart() { simT = tStart; holdUntil = 0; playing = true; updatePlayerUI(); }
+        function onScrub(v) { simT = tStart + (tEnd - tStart) * (v / 1000); holdUntil = 0; }
+        function setSpeed(s) { speed = s; updatePlayerUI(); }
+        function updatePlayerUI() {
+            document.getElementById('btn-play').innerHTML = playing ? ICONS.pause : ICONS.play;
+            document.querySelectorAll('#speed-btns button').forEach(b => {
+                const on = parseFloat(b.dataset.speed) === speed;
+                b.className = 'px-2 py-1 rounded text-[11px] font-semibold transition-colors ' + (on ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white');
+            });
+        }
+        function setView(key) {
+            tween = { from: { ...view }, to: { ...VIEWS[key] }, t0: performance.now(), dur: 1100 };
+            ['atlantic', 'world'].forEach(k => {
+                document.getElementById('btn-view-' + k).className = 'px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ' +
+                    (k === key ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white');
+            });
+        }
+        function applyView() { document.getElementById('radar-map').setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`); }
+
+        // ------------------------------------------------------------------
+        // Sidebar rendering
+        // ------------------------------------------------------------------
+        function dirStats() {
+            // realised numbers for the selected direction
+            const solo = FLIGHTS.reduce((a, f) => a + f.burn * f.dist_km, 0);
+            const saved = GROUPS.reduce((a, g) => a + g.realised_kg, 0);
+            const planned = GROUPS.reduce((a, g) => a + g.value_kg, 0);
+            const inForm = GROUPS.reduce((a, g) => a + g.n_joined * (g.n_joined >= 2), 0);
+            const full = GROUPS.filter(g => g.status === 'full').length;
+            return { solo, saved, planned, inForm, full };
+        }
+
+        function updateUI() {
+            const btnOrig = document.getElementById('btn-original'), btnOpt = document.getElementById('btn-optimized');
+            btnOrig.className = 'flex-1 py-2 px-4 rounded-lg text-sm font-semibold transition-all duration-300 ' +
+                (isOptimized ? 'text-gray-400 hover:text-gray-200' : 'bg-gray-600 text-white shadow-md');
+            btnOpt.className = 'flex-1 py-2 px-4 rounded-lg text-sm font-semibold transition-all duration-300 ' +
+                (isOptimized ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20' : 'text-gray-400 hover:text-gray-200');
+
+            const banner = document.getElementById('status-banner');
+            const statusIcon = document.getElementById('status-icon');
+            const statusTitle = document.getElementById('status-title');
+            const statusDesc = document.getElementById('status-desc');
+            if (isOptimized) {
+                const g = GROUPS.length;
+                banner.className = 'p-4 rounded-xl mb-6 border bg-blue-900/20 border-blue-500/30 transition-colors duration-300';
+                statusIcon.innerHTML = ICONS.checkCircle;
+                statusTitle.className = 'font-semibold text-blue-300';
+                if (g > 0) {
+                    const sizes = {}; GROUPS.forEach(x => { sizes[x.K] = (sizes[x.K] || 0) + 1; });
+                    const st = dirStats();
+                    statusTitle.innerText = 'Wake Surfing Active';
+                    statusDesc.innerText = `${g} formations planned (${Object.entries(sizes).map(([k, v]) => `${v}× ${k} aircraft`).join(', ')}). ` +
+                        `${st.full} of ${g} fully formed with the true delays.`;
+                } else {
+                    statusTitle.innerText = 'No Profitable Formation';
+                    statusDesc.innerText = 'The current constraints leave no formation whose value exceeds its costs. Try relaxing them.';
+                }
+            } else {
+                banner.className = 'p-4 rounded-xl mb-6 border bg-gray-800 border-gray-700 transition-colors duration-300';
+                statusIcon.innerHTML = ICONS.activity;
+                statusTitle.className = 'font-semibold text-gray-300';
+                statusTitle.innerText = 'Direct Great-Circle Routing';
+                statusDesc.innerText = 'Standard independent routing with the true departure delays. No aerodynamic synergies applied.';
+            }
+            document.getElementById('analytics-summary').classList.toggle('hidden', !isOptimized);
+            if (isOptimized) renderAnalytics();
+            renderFlightCards();
+            buildTimelines();
+            simT = tStart; holdUntil = 0; playing = true;
+            updatePlayerUI();
+            renderRoutes();
+            renderLegend();
+        }
+
+        function renderAnalytics() {
+            const st = dirStats(), s = PLAN.summary, o = PLAN.oracle, P = PLAN.params;
+            const pct = 100 * st.saved / st.solo;
+            let html = `
+                <div class="grid grid-cols-2 gap-2 mb-3">
+                    <div class="bg-black/20 rounded-lg p-2"><div class="text-[11px] text-gray-400">Net fuel saved (this direction)</div>
+                        <div class="text-lg font-bold text-emerald-300">${fmt(st.saved)} kg</div><div class="text-[11px] text-gray-400">${pct.toFixed(2)} % of solo fuel</div></div>
+                    <div class="bg-black/20 rounded-lg p-2"><div class="text-[11px] text-gray-400">Whole day (both directions)</div>
+                        <div class="text-lg font-bold text-emerald-300">${s.saving_pct.toFixed(2)} %</div><div class="text-[11px] text-gray-400">oracle ${o.saving_pct.toFixed(2)} % · gap ${(o.saving_pct - s.saving_pct).toFixed(2)} pp</div></div>
+                    <div class="bg-black/20 rounded-lg p-2"><div class="text-[11px] text-gray-400">Planner expected</div>
+                        <div class="text-base font-bold text-gray-200">${fmt(st.planned)} kg</div><div class="text-[11px] text-gray-400">realised ${fmt(st.saved)} kg</div></div>
+                    <div class="bg-black/20 rounded-lg p-2"><div class="text-[11px] text-gray-400">Aircraft in formation</div>
+                        <div class="text-base font-bold text-gray-200">${st.inForm} / ${FLIGHTS.length}</div><div class="text-[11px] text-gray-400">${st.full}/${GROUPS.length} formations fully met</div></div>
+                </div>
+                <ul class="text-sm text-gray-300 space-y-3 max-h-80 overflow-y-auto pr-1">`;
+            GROUPS.forEach(g => {
+                const names = g.order.map(i => flightId(PLAN.flights[i])).join(' / ');
+                const maxHold = Math.max(...g.members_detail.map(m => m.hold));
+                const maxDelay = Math.max(...g.members_detail.map(m => m.induced_delay));
+                const stat = g.status === 'full' ? '<span class="text-emerald-400">all met</span>'
+                    : g.status === 'partial' ? `<span class="text-amber-300">${g.n_joined}/${g.K} met</span>` : '<span class="text-red-400">missed</span>';
+                html += `
+                    <li>
+                        <div class="flex justify-between">
+                            <span style="color:${groupColor(g.id)}" class="font-semibold">Formation ${groupName(g.id)} (${g.K} aircraft)</span>
+                            <span class="${g.realised_kg >= 0 ? '' : 'text-red-300'}">${g.realised_kg >= 0 ? '' : '−'}${fmt(Math.abs(g.realised_kg))} kg</span>
+                        </div>
+                        <div class="text-xs text-gray-400 mt-0.5">${names} · ${stat}</div>
+                        <div class="text-xs text-gray-500 mt-0.5">shared ${fmt(g.shared_km)} km · planned ${fmt(g.value_kg)} kg · max hold ${Math.round(maxHold)} min · max extra delay ${Math.round(maxDelay)} min</div>
+                    </li>`;
+            });
+            if (GROUPS.length === 0) html += '<li class="text-gray-400">No formation selected.</li>';
+            html += `</ul>
+                <div class="mt-3 text-xs text-gray-400 bg-black/20 p-2 rounded">
+                    Delays are predicted by <b class="text-gray-300">${esc(P.mode === 'oracle' ? 'the oracle (true delays)' : P.model)}</b> and valued by the
+                    <b class="text-gray-300">${esc(P.mode)}</b> planner. Holds make the <i>predicted</i> arrivals at the rendezvous coincide; with the true delays,
+                    timing errors are absorbed by speed changes (±${(100 * P.speed_adj).toFixed(1)} %) and loitering (≤ ${P.loiter_max} min).
+                    Savings are net of detours, speed changes and loitering. Follower drag reduction (${(100 * P.eta).toFixed(1)} %) is a modelling assumption.
+                </div>`;
+            document.getElementById('analytics-body').innerHTML = html;
+        }
+
+        function renderFlightCards() {
+            document.getElementById('n-flights').innerText = `(${FLIGHTS.length})`;
+            const list = [...FLIGHTS].sort((a, b) => ((a.g ? a.g.id : 999) - (b.g ? b.g.id : 999)) || (a.sched_min - b.sched_min));
+            document.getElementById('flight-cards-container').innerHTML = list.map(f => {
+                const g = isOptimized ? f.g : null;
+                const solo = f.burn * f.dist_km;
+                const err = f.true_delay - f.pred_delay;
+                let burnHtml, extra = '', badge = '';
+                if (g) {
+                    const m = g.members_detail.find(x => x.flight === f.id);
+                    const pos = g.order.indexOf(f.id);
+                    const role = PLAN.params.rotate_leader ? 'Rotating' : (pos === 0 ? 'Lead' : `Trail ${pos}`);
+                    const diff = solo - m.fuel_kg, good = diff >= 0;
+                    burnHtml = `<div class="col-span-2 flex items-center gap-1 ${good ? 'text-emerald-400 bg-emerald-900/20' : 'text-amber-300 bg-amber-900/20'} font-semibold p-1.5 rounded">
+                        ${ICONS.fuel} Burn: ${fmt(m.fuel_kg)} kg (${good ? '−' : '+'}${Math.abs(100 * diff / solo).toFixed(1)}%)</div>`;
+                    extra = `<div class="col-span-2 text-gray-500">Hold ${Math.round(m.hold)} min · extra delay ${Math.round(m.induced_delay)} min · ${m.joined ? '<span class="text-emerald-400">joined</span>' : '<span class="text-red-400">missed the rendezvous</span>'}</div>`;
+                    badge = `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full border" style="color:${groupColor(g.id)};border-color:${groupColor(g.id)}">Fmt ${groupName(g.id)} · ${role}</span>`;
+                } else {
+                    burnHtml = `<div class="col-span-2 flex items-center gap-1 text-gray-400 mt-1">${ICONS.fuel} Burn: ${fmt(solo)} kg</div>`;
+                    if (isOptimized) badge = `<span class="text-[10px] text-gray-500 border border-gray-700 px-2 py-0.5 rounded-full">Solo</span>`;
+                }
+                return `
+                    <div class="bg-gray-800/50 rounded-lg p-3 border border-gray-700/50 hover:bg-gray-800 transition-colors">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="font-bold text-md text-white flex items-center gap-2">${ICONS.nav} ${flightId(f)} ${badge}</span>
+                            <span class="text-xs font-mono bg-gray-900 px-2 py-1 rounded text-gray-300 border border-gray-700">${f.origin} → ${f.dest}</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 text-xs">
+                            <div class="flex items-center gap-1 text-gray-400">${ICONS.clock} Predicted delay: ${Math.round(f.pred_delay)}m</div>
+                            <div class="flex items-center gap-1 text-gray-400">${ICONS.target} True delay: ${Math.round(f.true_delay)}m <span class="${Math.abs(err) > 10 ? 'text-amber-300' : 'text-gray-500'}">(${err >= 0 ? '+' : ''}${Math.round(err)})</span></div>
+                            <div class="flex items-center gap-1 text-gray-400">${ICONS.wind} ${f.aircraft} · ${f.burn} kg/km</div>
+                            <div class="flex items-center gap-1 text-gray-400">${ICONS.clock} Sched. T+${Math.round(f.sched_min)} min</div>
+                            ${burnHtml}
+                            ${extra}
+                        </div>
+                    </div>`;
+            }).join('');
+        }
+
+        // ------------------------------------------------------------------
+        // Map layers
+        // ------------------------------------------------------------------
+        function renderLand() {
+            let g = '', grat = '';
+            for (let lon = -180; lon <= 180; lon += 10) grat += `M${projectX(lon)} ${projectY(80)}L${projectX(lon)} ${projectY(-56)}`;
+            for (let lat = -50; lat <= 80; lat += 10) grat += `M0 ${projectY(lat).toFixed(1)}L${MAP_W} ${projectY(lat).toFixed(1)}`;
+            g += `<path d="${grat}" fill="none" stroke="#16263b" stroke-width="0.7" vector-effect="non-scaling-stroke" stroke-dasharray="3 5" />`;
+            g += `<path d="${LAND_PATH}" fill="#1d3050" stroke="#4a6a94" stroke-width="0.9" stroke-linejoin="round" vector-effect="non-scaling-stroke" fill-rule="evenodd" />`;
+            g += `<path d="${BORDER_PATH}" fill="none" stroke="#2f4a6e" stroke-width="0.5" vector-effect="non-scaling-stroke" />`;
+            document.getElementById('layer-land').innerHTML = g;
+        }
+
+        function renderRoutes() {
+            if (!PLAN) return;
+            const u = unit();
+            let svg = '';
+            if (u < 1.6) svg += `<text x="${projectX(-42)}" y="${projectY(40)}" fill="#4b6384" font-size="${24 * u}" font-weight="700" letter-spacing="${8 * u}" opacity="0.35" text-anchor="middle">ATLANTIC OCEAN</text>`;
+            FLIGHTS.forEach(f => {
+                if (isOptimized && f.g) return;
+                svg += `<path d="${gcPath(f.o, f.d)}" stroke="#94a3b8" stroke-width="${1.4 * u}" stroke-dasharray="${7 * u} ${7 * u}" fill="none" opacity="0.28" />`;
+            });
+            if (isOptimized) {
+                GROUPS.forEach(g => {
+                    const col = groupColor(g.id);
+                    g.members_detail.forEach(m => {
+                        const f = PLAN.flights[m.flight];
+                        svg += `<path d="${gcPath(f.o, g.J)}" stroke="${col}" stroke-width="${1.4 * u}" stroke-dasharray="${5 * u} ${5 * u}" fill="none" opacity="0.4" />`;
+                        svg += `<path d="${gcPath(g.S, f.d)}" stroke="${col}" stroke-width="${1.4 * u}" stroke-dasharray="${5 * u} ${5 * u}" fill="none" opacity="0.4" />`;
+                    });
+                    svg += `<path d="${gcPath(g.J, g.S)}" stroke="${col}" stroke-width="${(2 + g.K) * u}" fill="none" opacity="0.22" stroke-linecap="round" />`;
+                    [['RV', g.J], ['SEP', g.S]].forEach(([lab, pt]) => {
+                        svg += `<g><circle cx="${projectX(pt[1])}" cy="${projectY(pt[0])}" r="${4.5 * u}" fill="${col}" stroke="white" stroke-width="${1.4 * u}" />
+                            ${u < 1.6 && GROUPS.length <= 12 ? `<text x="${projectX(pt[1]) + 8 * u}" y="${projectY(pt[0]) - 8 * u}" fill="${col}" font-size="${10 * u}" font-weight="700">${lab}-${groupName(g.id)}</text>` : ''}</g>`;
+                    });
+                });
+            }
+            const used = new Set();
+            FLIGHTS.forEach(f => { used.add(f.origin); used.add(f.dest); });
+            used.forEach(code => {
+                const c = AIRPORTS[code].latlon;
+                svg += `<g><circle cx="${projectX(c[1])}" cy="${projectY(c[0])}" r="${5 * u}" fill="#ef4444" stroke="white" stroke-width="${1.6 * u}" />
+                    <text x="${projectX(c[1]) + 10 * u}" y="${projectY(c[0]) + 4 * u}" fill="white" font-size="${12 * u}" font-weight="700">${code}</text></g>`;
+            });
+            document.getElementById('layer-routes').innerHTML = svg;
+        }
+
+        function renderLegend() {
+            let content = `
+                <div class="flex items-center gap-2"><div class="w-3 h-3 rounded-full bg-red-500 border border-white"></div><span class="text-gray-400">Airport</span></div>`;
+            if (isOptimized) {
+                const show = GROUPS.slice(0, 6);
+                show.forEach(g => {
+                    content += `<div class="flex items-center gap-2"><div class="w-6 h-1.5 rounded" style="background:${groupColor(g.id)}"></div>
+                        <span class="text-gray-400">Formation ${groupName(g.id)} (${g.K} a/c)</span></div>`;
+                });
+                if (GROUPS.length > show.length) content += `<div class="text-xs text-gray-500">+ ${GROUPS.length - show.length} more formations</div>`;
+                content += `
+                    <div class="flex items-center gap-2"><div class="w-6 border-b-2 border-dashed border-gray-400"></div><span class="text-gray-400">Solo / approach & exit</span></div>
+                    <div class="flex items-center gap-2"><div class="w-6 border-b-2 border-dashed border-red-400"></div><span class="text-gray-400">Missed rendezvous</span></div>`;
+            } else {
+                content += `<div class="flex items-center gap-2"><div class="w-6 border-b-2 border-dashed border-gray-400"></div><span class="text-gray-400">Direct Route</span></div>`;
+            }
+            document.getElementById('map-legend').innerHTML = content;
+        }
+
+        // ------------------------------------------------------------------
+        // Animation
+        // ------------------------------------------------------------------
+        const PLANE = `
+            <path d="M11 0 C11 -1.6 8 -1.9 4 -1.9 L-9 -1.3 L-9 1.3 L4 1.9 C8 1.9 11 1.6 11 0Z"/>
+            <path d="M3 -1.5 L-3 -11 L-6 -11 L-3.5 -1.5Z"/>
+            <path d="M3 1.5 L-3 11 L-6 11 L-3.5 1.5Z"/>
+            <path d="M-6.5 -1 L-10 -4.8 L-11.5 -4.8 L-9.5 -1Z"/>
+            <path d="M-6.5 1 L-10 4.8 L-11.5 4.8 L-9.5 1Z"/>`;
+
+        function trailPath(i, t) {
+            const L = TL[i].legs;
+            const moving = L.find(l => l.kind !== 'hold') || L[0];
+            const startT = moving.t0, endT = Math.min(t, L[L.length - 1].t1);
+            if (endT <= startT + 1e-6) return '';
+            const N = 40;
+            let d = '';
+            for (let k = 0; k <= N; k++) {
+                const st = posAt(i, startT + (endT - startT) * k / N);
+                if (st) d += (d ? ' L ' : 'M ') + P2(st.pos);
+            }
+            return d;
+        }
+
+        function renderAnim(t) {
+            if (!PLAN) return;
+            const u = unit();
+            let s = '', inAir = 0, inForm = 0;
+
+            if (isOptimized) {
+                GROUPS.forEach(g => {
+                    const col = groupColor(g.id);
+                    if (g.meet_T_real != null && g.n_joined >= 2 && t > g.meet_T_real) {
+                        const pEnd = Math.min(1, (t - g.meet_T_real) / (g.Ts - g.meet_T_real));
+                        let d = `M ${P2(g.J)}`;
+                        for (let k = 1; k <= 30; k++) d += ` L ${P2(gcPoint(g.J, g.S, pEnd * k / 30))}`;
+                        s += `<path d="${d}" stroke="${col}" stroke-width="${(4 + g.n_joined * 1.5) * u}" fill="none" opacity="0.35" stroke-linecap="round" filter="url(#glow)" />`;
+                    }
+                    const pulses = g.meet_T_real != null ? [[g.meet_T_real, g.J, col], [g.Ts, g.S, col]] : [];
+                    pulses.forEach(([t0, pt, c]) => {
+                        const dt = t - t0;
+                        if (dt >= 0 && dt <= 30) {
+                            const k = dt / 30;
+                            s += `<circle cx="${projectX(pt[1])}" cy="${projectY(pt[0])}" r="${(8 + k * 46) * u}" fill="none" stroke="${c}" stroke-width="${2.2 * u}" opacity="${(1 - k) * 0.85}" />`;
+                        }
+                    });
+                });
+            }
+
+            FLIGHTS.forEach(f => {
+                const d = trailPath(f.id, t);
+                if (!d) return;
+                const tl = TL[f.id];
+                const col = tl.group ? (tl.joined ? groupColor(tl.group.id) : '#f87171') : '#94a3b8';
+                s += `<path d="${d}" stroke="${col}" stroke-width="${1.8 * u}" fill="none" opacity="0.65" stroke-linecap="round" stroke-linejoin="round" />`;
+            });
+
+            const formationLabel = {};
+            FLIGHTS.forEach(f => {
+                const st = posAt(f.id, t);
+                if (!st) return;
+                const tl = TL[f.id], g = tl.group;
+                const col = g ? (tl.joined ? groupColor(g.id) : '#f87171') : SOLO_COLOR;
+                let x = projectX(st.pos[1]), y = projectY(st.pos[0]);
+                const ang = headingOf(f.id, st);
+                if (!st.parked) inAir++;
+                if (g && st.lg.kind === 'shared') {
+                    inForm++;
+                    if (tl.rank > 0) {
+                        const w = smooth(st.p / 0.1) * smooth((1 - st.p) / 0.1);
+                        const r = tl.rank, n = Math.ceil(r / 2);
+                        const back = n * 17 * u, side = n * 14 * u * (r % 2 ? 1 : -1);
+                        const hx = Math.cos(ang * D2R), hy = Math.sin(ang * D2R);
+                        x += (-hx * back - hy * side) * w;
+                        y += (-hy * back + hx * side) * w;
+                    } else {
+                        formationLabel[g.id] = { x, y, g };
+                    }
+                }
+                const op = st.parked ? 0.35 : 1;
+                s += `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${ang.toFixed(1)}) scale(${(0.95 * u).toFixed(3)})" fill="${col}" stroke="#0b1220" stroke-width="0.8" opacity="${op}" filter="url(#planeShadow)">${PLANE}</g>`;
+                if (u < 1.6 && !st.parked && !(g && st.lg.kind === 'shared') && FLIGHTS.length <= 50) {
+                    s += `<text x="${(x + 13 * u).toFixed(1)}" y="${(y + 4 * u).toFixed(1)}" fill="#cbd5e1" font-size="${8 * u}" font-weight="600" opacity="0.75">${flightId(f)}</text>`;
+                }
+            });
+
+            Object.values(formationLabel).forEach(({ x, y, g }) => {
+                if (u >= 1.6) return;
+                const long = Object.keys(formationLabel).length <= 6;
+                const txt = long ? `FORMATION ${groupName(g.id)} · ${g.n_joined} a/c` : groupName(g.id);
+                s += `<text x="${x.toFixed(1)}" y="${(y - (long ? 22 + (g.id % 3) * 12 : 14) * u).toFixed(1)}" fill="${groupColor(g.id)}" font-size="${(long ? 10 : 11) * u}" font-weight="700" text-anchor="middle" stroke="#08111f" stroke-width="${2.5 * u}" paint-order="stroke">${txt}</text>`;
+            });
+            document.getElementById('layer-anim').innerHTML = s;
+
+            const mins = Math.max(0, Math.round(t));
+            document.getElementById('hud-clock').textContent = `T+${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+            document.getElementById('hud-air').textContent = `${inAir} aircraft in the air`;
+            const formRow = document.getElementById('hud-form');
+            formRow.classList.toggle('hidden', !isOptimized);
+            formRow.textContent = `${inForm} flying in formation`;
+            const row = document.getElementById('hud-saved-row');
+            row.classList.toggle('hidden', !isOptimized || GROUPS.length === 0);
+            if (isOptimized) {
+                let saved = 0;
+                GROUPS.forEach(g => {
+                    if (g.meet_T_real == null || g.n_joined < 2) { if (t > tStart) saved += 0; return; }
+                    const pr = Math.max(0, Math.min(1, (t - g.meet_T_real) / (g.Ts - g.meet_T_real)));
+                    saved += g.realised_kg * pr;
+                });
+                document.getElementById('hud-saved').textContent = fmt(saved) + ' kg';
+            }
+        }
+
+        function frame(ts) {
+            const dt = lastTs ? Math.min(0.1, (ts - lastTs) / 1000) : 0;
+            lastTs = ts;
+            if (tween) {
+                const k = Math.min(1, (ts - tween.t0) / tween.dur);
+                const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+                ['x', 'y', 'w', 'h'].forEach(key => { view[key] = tween.from[key] + (tween.to[key] - tween.from[key]) * e; });
+                applyView(); renderRoutes();
+                if (k >= 1) tween = null;
+            }
+            if (playing && PLAN) {
+                simT += dt * BASE_RATE * speed;
+                if (simT >= tEnd) {
+                    simT = tEnd;
+                    if (!holdUntil) holdUntil = ts + 1800;
+                    if (ts >= holdUntil) { simT = tStart; holdUntil = 0; }
+                }
+            }
+            renderAnim(simT);
+            if (PLAN) document.getElementById('scrub').value = Math.round(1000 * (simT - tStart) / (tEnd - tStart));
+            requestAnimationFrame(frame);
+        }
+
+        // ------------------------------------------------------------------
+        // Planner comparison, saved experiment results, verification, export
+        // ------------------------------------------------------------------
+        function bars(rows, label, value, color, unitTxt = '%', digits = 2) {
+            const max = Math.max(...rows.map(value), 1e-9);
+            return rows.map(r => `
+                <div class="mb-1.5">
+                    <div class="flex justify-between text-[11px] text-gray-400"><span>${esc(label(r))}</span><span class="font-mono text-gray-200">${value(r).toFixed(digits)}${unitTxt}</span></div>
+                    <div class="h-1.5 bg-gray-900 rounded"><div class="h-1.5 rounded" style="width:${Math.max(0, 100 * value(r) / max)}%;background:${color(r)}"></div></div>
+                </div>`).join('');
+        }
+        const modeColor = (m) => m === 'oracle' ? '#e5e7eb' : m === 'expected' ? '#10b981' : '#3b82f6';
+
+        async function runCompare() {
+            const btn = document.getElementById('btn-compare');
+            btn.disabled = true; btn.innerText = 'Running…';
+            try {
+                const d = await api('/api/compare?' + query());
+                const rows = d.rows.sort((a, b) => b.saving_pct - a.saving_pct);
+                document.getElementById('compare-body').innerHTML =
+                    `<div class="text-[11px] text-gray-500 mb-2">Whole day ${d.seed}, both directions. <span style="color:#3b82f6">■</span> deterministic <span style="color:#10b981">■</span> expected value <span style="color:#e5e7eb">■</span> oracle</div>` +
+                    bars(rows, r => `${r.model} | ${r.mode}`, r => r.saving_pct, r => modeColor(r.mode));
+            } catch (e) { document.getElementById('compare-body').innerText = 'Failed: ' + e.message; }
+            finally { btn.disabled = false; btn.innerText = 'Run comparison'; }
+        }
+
+        async function loadResults() {
+            try {
+                const R = await api('/api/results');
+                let html = '';
+                if (R.e2) {
+                    const e2 = R.e2.slice().sort((a, b) => b.saving_pct - a.saving_pct);
+                    html += `<div class="font-semibold text-gray-300 mb-2">E2 · realised saving, 40 days × 80 flights</div>` +
+                        bars(e2, r => r.planner, r => r.saving_pct, r => modeColor(r.planner.split('| ')[1] || ''));
+                }
+                if (R.e6) {
+                    const ex = R.e6.filter(r => r.mode === 'expected');
+                    html += `<div class="font-semibold text-gray-300 mt-4 mb-2">E6 · ablation from model v1 to v2 (expected planner)</div>` +
+                        bars(ex, r => r.variant, r => r.saving_pct, r => '#a855f7');
+                }
+                if (R.e5_test) {
+                    html += `<div class="font-semibold text-gray-300 mt-4 mb-2">E5 · forecast tuned for the decision (test days)</div>` +
+                        R.e5_test.map(r => `<div class="text-[11px] mb-1">delay cost ${r.delay_cost} kg/min · <b class="text-gray-200">${esc(r.model)}</b> ${r.role ? '(' + esc(r.role) + ')' : ''}: ${r.test_saving_pct.toFixed(2)} %, extra delay ${r.extra_delay_min.toFixed(1)} min</div>`).join('');
+                }
+                html += `<div class="mt-3"><a href="classic.html" class="text-blue-400 hover:text-blue-300 underline">All tables and charts (E1–E6) in the classic view →</a></div>`;
+                document.getElementById('results-body').innerHTML = html || 'No results found in results/.';
+            } catch (e) { document.getElementById('results-body').innerText = 'Could not load results: ' + e.message; }
+        }
+
+        async function runVerify() {
+            try {
+                const d = await api('/api/verify');
+                document.getElementById('verify-body').innerHTML = d.checks.map(c => `
+                    <div class="mb-2 p-2 rounded bg-black/20">
+                        <div class="flex justify-between"><span class="text-gray-300">${esc(c.check)}</span>
+                        <span class="${c.pass ? 'text-emerald-400' : 'text-red-400'} font-semibold">${c.pass ? 'pass' : 'fail'}</span></div>
+                        <div class="text-gray-500">expected ${esc(c.expected)} · computed ${esc(c.computed)}</div>
+                    </div>`).join('');
+            } catch (e) { document.getElementById('verify-body').innerText = 'Failed: ' + e.message; }
+        }
+
+        function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); }
+        function exportJSON() { if (PLAN) download(`plan_day${PLAN.params.seed}.json`, JSON.stringify(PLAN, null, 2), 'application/json'); }
+        function exportCSV() {
+            if (!PLAN) return;
+            const F = PLAN.flights;
+            const head = 'formation,direction,size,members_leader_first,J_lat,J_lon,S_lat,S_lon,shared_km,planned_kg,realised_kg,status';
+            const rows = PLAN.groups.map((g, k) => [k + 1, F[g.members[0]].direction, g.K, g.order.map(i => `${flightId(F[i])} ${F[i].origin}-${F[i].dest}`).join(' + '),
+                ...g.J, ...g.S, g.shared_km, g.value_kg, g.realised_kg, g.status].join(','));
+            download(`formations_day${PLAN.params.seed}.csv`, [head, ...rows].join('\n'), 'text/csv');
+        }
+
+        // ------------------------------------------------------------------
+        // Init
+        // ------------------------------------------------------------------
+        window.onload = async () => {
+            renderControls();
+            renderLand();
+            setView('atlantic'); tween = null; view = { ...VIEWS.atlantic }; applyView();
+            updatePlayerUI();
+            requestAnimationFrame(frame);
+            ['seed', 'model', 'mode'].forEach(id => document.getElementById(id).addEventListener('change', scheduleReplan));
+            document.getElementById('dir').addEventListener('change', () => { if (PLAN) { selectDirection(); updateUI(); } });
+            document.getElementById('det-results').addEventListener('toggle', e => { if (e.target.open) loadResults(); });
+            document.getElementById('det-verify').addEventListener('toggle', e => { if (e.target.open) runVerify(); });
+            try {
+                const m = await api('/api/meta');
+                AIRPORTS = m.airports;
+                document.getElementById('model').innerHTML = m.models.map(n => `<option ${n === 'GBM (squared loss)' ? 'selected' : ''}>${esc(n)}</option>`).join('');
+                document.getElementById('conn').innerText = 'connected to the Python model (local service)';
+                replan();
+            } catch (e) {
+                document.getElementById('conn').innerText = 'not connected';
+                showError('Cannot reach the Python service. Start it with:  python dashboard/server.py  and open http://localhost:8000');
+            }
+        };
+    </script>
 </body>
 </html>
