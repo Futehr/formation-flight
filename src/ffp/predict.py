@@ -20,21 +20,26 @@ from sklearn.linear_model import LinearRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-from .data import FEATURES_CAT, FEATURES_NUM
+from .dataset import FEATURES_CAT, numeric_features
 
 N_BINS = 10
 
 
-def _encoder():
+def _encoder(cat=FEATURES_CAT, num=("dep_hour", "congestion")):
     return ColumnTransformer([
-        ("cat", OneHotEncoder(handle_unknown="ignore", sparse_output=False), FEATURES_CAT),
-        ("num", StandardScaler(), FEATURES_NUM),
+        ("cat", OneHotEncoder(handle_unknown="ignore", sparse_output=False), list(cat)),
+        ("num", StandardScaler(), list(num)),
     ])
 
 
-def _gbm(loss):
+def _gbm(loss, n_rows=20_000):
+    """Gradient boosting; leaf size adapts to the amount of training data."""
+    leaf = int(np.clip(n_rows // 25, 5, 40))
+    small = n_rows < 5000                     # small data: shallower trees + early stopping
     return HistGradientBoostingRegressor(loss=loss, max_iter=400, learning_rate=0.05,
-                                         max_leaf_nodes=31, min_samples_leaf=40, random_state=0)
+                                         max_leaf_nodes=8 if small else 31, min_samples_leaf=leaf,
+                                         early_stopping=small, validation_fraction=0.2,
+                                         n_iter_no_change=20, random_state=0)
 
 
 class DelayModel:
@@ -43,17 +48,26 @@ class DelayModel:
     def __init__(self, name: str, kind: str, hetero: bool = True):
         self.name, self.kind, self.hetero = name, kind, hetero
 
+    def _enc(self):
+        return _encoder(self.cat, self.num)
+
     def _make(self):
         if self.kind == "linear":
-            return make_pipeline(_encoder(), LinearRegression())
+            return make_pipeline(self._enc(), LinearRegression())
         if self.kind == "gbm_l2":
-            return make_pipeline(_encoder(), _gbm("squared_error"))
+            return make_pipeline(self._enc(), _gbm("squared_error", self.n_train))
         if self.kind == "gbm_l1":
-            return make_pipeline(_encoder(), _gbm("absolute_error"))
+            return make_pipeline(self._enc(), _gbm("absolute_error", self.n_train))
         raise ValueError(self.kind)
 
+    @property
+    def features(self):
+        return self.cat + self.num
+
     def fit(self, train: pd.DataFrame, cal: pd.DataFrame):
-        X, y = train[FEATURES_CAT + FEATURES_NUM], train["delay"].to_numpy()
+        self.cat, self.num = list(FEATURES_CAT), numeric_features(train)
+        self.n_train = len(train)
+        X, y = train[self.features], train["delay"].to_numpy()
         if self.kind == "zero":
             self.const = 0.0
         elif self.kind == "mean":
@@ -63,12 +77,13 @@ class DelayModel:
         r = cal["delay"].to_numpy() - self.predict(cal)
         if self.hetero and self.kind not in ("zero", "mean"):
             h = len(cal) // 2
-            Xc = cal[FEATURES_CAT + FEATURES_NUM]
-            self.scale = make_pipeline(_encoder(), _gbm("poisson")).fit(Xc.iloc[:h], np.abs(r[:h]))
+            Xc = cal[self.features]
+            self.scale = make_pipeline(self._enc(), _gbm("poisson", h)).fit(Xc.iloc[:h], np.abs(r[:h]))
             s = self.scale.predict(Xc.iloc[h:])
-            self.bin_edges = np.quantile(s, np.linspace(0, 1, N_BINS + 1)[1:-1])
+            n_bins = int(np.clip((len(cal) - h) // 25, 1, N_BINS))   # >= ~25 residuals per bin
+            self.bin_edges = np.quantile(s, np.linspace(0, 1, n_bins + 1)[1:-1])
             b = np.digitize(s, self.bin_edges)
-            self.pools = [r[h:][b == k] for k in range(N_BINS)]
+            self.pools = [r[h:][b == k] for k in range(n_bins)]
         else:
             self.scale = None
             self.pools = [r]
@@ -77,13 +92,13 @@ class DelayModel:
     def predict(self, df: pd.DataFrame) -> np.ndarray:
         if self.kind in ("zero", "mean"):
             return np.full(len(df), self.const)
-        return self.model.predict(df[FEATURES_CAT + FEATURES_NUM])
+        return self.model.predict(df[self.features])
 
     def sigma(self, df: pd.DataFrame) -> np.ndarray:
         """Predicted mean absolute residual (1 for constant models)."""
         if self.scale is None:
             return np.ones(len(df))
-        return self.scale.predict(df[FEATURES_CAT + FEATURES_NUM])
+        return self.scale.predict(df[self.features])
 
     def sample_residuals(self, df, n, rng) -> np.ndarray:
         bins = np.zeros(len(df), int) if self.scale is None else np.digitize(self.sigma(df), self.bin_edges)

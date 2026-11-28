@@ -16,10 +16,11 @@ from sklearn.pipeline import make_pipeline
 
 from common import DEFAULT, RESULTS, evaluate_planners, mean_ci, split_history, trained_models
 from ffp.config import with_
-from ffp.predict import DelayModel, _encoder, metrics
+from ffp.predict import DelayModel, metrics
 
 tr, cal, te = split_history()
-VAL, TEST = range(2000, 2020), range(1000, 1040)
+from common import calibration_dates, eval_dates  # noqa: E402
+VAL, TEST = calibration_dates(), eval_dates()   # choose alpha on the calibration flights, report on the evaluation flights
 
 
 class QuantileModel(DelayModel):
@@ -28,9 +29,12 @@ class QuantileModel(DelayModel):
         self.alpha = alpha
 
     def _make(self):
-        return make_pipeline(_encoder(), HistGradientBoostingRegressor(
+        leaf = int(np.clip(self.n_train // 25, 5, 40))
+        small = self.n_train < 5000
+        return make_pipeline(self._enc(), HistGradientBoostingRegressor(
             loss="quantile", quantile=self.alpha, max_iter=400, learning_rate=0.05,
-            max_leaf_nodes=31, min_samples_leaf=40, random_state=0))
+            max_leaf_nodes=8 if small else 31, min_samples_leaf=leaf, early_stopping=small,
+            validation_fraction=0.2, n_iter_no_change=20, random_state=0))
 
 
 alphas = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
@@ -43,7 +47,7 @@ sweep, test_rows = [], []
 for dcost in [0.0, 25.0]:                       # (a) fuel only, (b) fuel + 25 kg-equivalent per delay minute
     p = with_(DEFAULT, delay_cost=dcost)
     for m in qms:
-        val = evaluate_planners([m], p, VAL, modes=("deterministic",), oracle=False)
+        val = evaluate_planners([m], p, VAL, modes=("deterministic",), oracle=False, part="cal")
         sweep.append({"delay_cost": dcost, "alpha": m.alpha, "RMSE": acc[m.alpha]["RMSE"], "MAE": acc[m.alpha]["MAE"],
                       "val_saving_pct": val["saving_pct"].mean(), "val_extra_delay_min": val["mean_extra_delay_paired"].mean()})
     S = pd.DataFrame(sweep)
@@ -51,7 +55,7 @@ for dcost in [0.0, 25.0]:                       # (a) fuel only, (b) fuel + 25 k
     best_dec = qms[int(Sd["val_saving_pct"].idxmax())]
     cands = [gbm_l2, best_acc] + ([best_dec] if best_dec is not best_acc else [])
     test = evaluate_planners(cands, p, TEST, modes=("deterministic",), oracle=False)
-    piv = test.pivot_table(index="seed", columns="model", values="saving_pct")
+    piv = test.pivot_table(index="day", columns="model", values="saving_pct")
     for m in cands:
         g = test[test.model == m.name]
         mu, ci = mean_ci(g["saving_pct"])

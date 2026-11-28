@@ -1,6 +1,6 @@
 r"""Model v2: formations of up to K aircraft under delay uncertainty.
 
-Pipeline for one day (see report/model_formulation.md for the mathematics):
+Pipeline for one day (see docs/model_formulation.md for the mathematics):
 
 1. ``candidate_groups``   enumerate same-direction groups of 2..k_max flights and solve, for
                           each group, the convex join/split problem (vectorised MM in the planar
@@ -24,11 +24,10 @@ import numpy as np
 from scipy.optimize import LinearConstraint, milp, minimize
 from scipy.sparse import coo_matrix
 
-from .airports import AIRPORTS, XY
+from .airports import AIRPORTS, LL, XY  # live tables (filled from data/*.csv)
 from .config import Params
 from .geo import gc_dist, ll_to_vec, ll_to_xy, plan_dist, vec_to_ll, xy_to_ll
 
-LL = {k: np.array(v, float) for k, v in AIRPORTS.items()}
 
 
 # ---------------------------------------------------------------------------
@@ -219,8 +218,9 @@ def _build(p, members, Oxy, Dxy, Oll, Dll, c_all, repair=True):
 def candidate_groups(df, p: Params) -> Candidates:
     """All profitable, detour-feasible groups of 2..k_max same-direction flights.
 
-    Groups of size K are only generated if all their sub-groups of size K-1 are profitable
-    (a pruning heuristic; it keeps the enumeration tractable).
+    Groups of size K are only generated if all their sub-groups of size K-1 are profitable,
+    and only from the ``p.max_extend`` most profitable groups of size K-1 (pruning heuristics
+    that keep the enumeration tractable on large days; inactive on small ones).
     """
     Oxy, Dxy, Oll, Dll, c, dirn = _flight_arrays(df)
     n = len(df)
@@ -235,10 +235,12 @@ def candidate_groups(df, p: Params) -> Candidates:
         have = {tuple(m) for m in prev.members}
         if K == 3:
             adj = {i: set() for i in range(n)}
-            for a, b in prev.members:
+            best = prev.members[np.argsort(-prev.saving)[:p.max_extend]] if len(prev) > p.max_extend else prev.members
+            have = {tuple(m) for m in best}
+            for a, b in best:
                 adj[a].add(b)
                 adj[b].add(a)
-            mem = [(a, b, k) for a, b in prev.members for k in adj[a] & adj[b] if k > b]
+            mem = [(a, b, k) for a, b in best for k in adj[a] & adj[b] if k > b]
         else:
             order = np.argsort(-prev.saving)[:p.max_extend]
             mem = []
@@ -396,7 +398,7 @@ def conflicts(cands: Candidates, edges, p: Params):
     return sorted(out)
 
 
-def select_milp(n_flights, cands, edges, conf):
+def select_milp(n_flights, cands, edges, conf, p: Params = None):
     if not edges:
         return []
     E = len(edges)
@@ -410,14 +412,15 @@ def select_milp(n_flights, cands, edges, conf):
         cols += [e, f]
     A = coo_matrix((np.ones(len(rows)), (rows, cols)), shape=(n_flights + len(conf), E)).tocsr()
     v = np.array([val for _, _, val, _ in edges])
+    p = p or Params()
     res = milp(-v, constraints=LinearConstraint(A, 0, 1), integrality=np.ones(E), bounds=(0, 1),
-               options={"time_limit": 120})                 # safety net; typical solve < 2 s
+               options={"time_limit": p.mip_time_limit, "mip_rel_gap": p.mip_gap})
     if res.x is None:                                       # no incumbent within the limit
         return select_greedy(n_flights, cands, edges, conf)
     return [edges[e] for e in np.flatnonzero(res.x > 0.5)]
 
 
-def select_greedy(n_flights, cands, edges, conf):
+def select_greedy(n_flights, cands, edges, conf, p: Params = None):
     bad = {}
     for e, f in conf:
         bad.setdefault(e, set()).add(f)
@@ -434,7 +437,7 @@ def select_greedy(n_flights, cands, edges, conf):
     return chosen
 
 
-def select_networkx(n_flights, cands, edges, conf):
+def select_networkx(n_flights, cands, edges, conf, p: Params = None):
     if conf or any(K != 2 for K, *_ in edges):
         raise ValueError("networkx matching only handles pairs without separation constraints")
     G = nx.Graph()
@@ -486,7 +489,7 @@ def plan_day(df, cands: Candidates, p: Params, eps_hat, mode, model=None, rng=No
     R = model.sample_residuals(df, p.n_mc, rng) if mode == "expected" else None
     edges = group_values(cands, df, eps_hat, p, mode, model, rng, R)
     conf = conflicts(cands, edges, p)
-    chosen = SELECTORS[selector](len(df), cands, edges, conf)
+    chosen = SELECTORS[selector](len(df), cands, edges, conf, p)
     if p.geometry == "sphere" and p.refine_sphere:
         groups, refine_gain = _refine_chosen(cands, chosen, df, eps_hat, p, mode, R)
     else:

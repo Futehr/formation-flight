@@ -1,0 +1,11 @@
+{
+  "flights": "flights.csv",
+  "airports": "airports.csv",
+  "aircraft": "aircraft.csv",
+  "split": "auto",
+  "train_fraction": 0.6,
+  "calibration_fraction": 0.2,
+  "eval_days": 1,
+  "calibration_days": 1,
+  "seed": 0
+}

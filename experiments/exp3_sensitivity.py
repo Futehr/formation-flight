@@ -16,7 +16,7 @@ from ffp.config import with_
 
 models = trained_models()
 gbm = [m for m in models if m.kind in ("gbm_l2", "gbm_l1")]
-SEEDS = range(1000, 1020)  # 20 days per setting
+SEEDS = None  # = the evaluation days of data/dataset.json
 
 
 def summarise(R, **tag):

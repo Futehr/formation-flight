@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from ffp import formation as F  # noqa: E402
 from ffp import planner as P1  # noqa: E402
 from ffp.config import DEFAULT, LEGACY, with_  # noqa: E402
-from ffp.data import sample_instance  # noqa: E402
+from ffp.synth import sample_instance  # noqa: E402
 from ffp.geo import gc_dist, ll_to_vec, vec_to_ll  # noqa: E402
 
 

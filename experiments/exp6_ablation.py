@@ -7,7 +7,7 @@ components are added one at a time until the full model v2 is reached:
     loiter)  ->  + formations of up to 3 aircraft  ->  + separation constraints  (= v2)
 
 Then variations of v2: up to 4 aircraft, leader rotation, decreasing benefit for rear
-positions (eta_decay = 0.8). Same 20 days, GBM(absolute loss) predictor, deterministic and
+positions (eta_decay = 0.8). Same evaluation days, GBM(absolute loss) predictor, deterministic and
 expected-value planners plus the oracle.
 """
 import matplotlib.pyplot as plt
@@ -16,7 +16,7 @@ import pandas as pd
 from common import DEFAULT, LEGACY, RESULTS, evaluate_planners, mean_ci, trained_models
 from ffp.config import with_
 
-SEEDS = range(1000, 1020)
+SEEDS = None  # = the evaluation days of data/dataset.json
 gbm = [m for m in trained_models() if m.kind == "gbm_l1"]
 
 steps = [
@@ -35,8 +35,7 @@ rows = done.to_dict("records")
 for name, p in steps:
     if name in set(done["variant"]):
         continue                                   # resume: variant already computed
-    seeds = SEEDS if "4 aircraft" not in name else range(1000, 1010)   # k=4 enumeration is slower
-    R = evaluate_planners(gbm, p, seeds)
+    R = evaluate_planners(gbm, p, SEEDS)
     for mode, g in R.groupby("mode"):
         m, ci = mean_ci(g["saving_pct"])
         rows.append({"variant": name, "mode": mode, "days": len(g), "saving_pct": m, "ci95": ci,

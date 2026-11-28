@@ -1,6 +1,8 @@
 __pycache__/
 *.pyc
 .pytest_cache/
-results/models.pkl
-results/*_log.txt
-.ipynb_checkpoints/
+.venv/
+results/log_*.txt
+report/*.aux
+report/*.log
+report/*.out

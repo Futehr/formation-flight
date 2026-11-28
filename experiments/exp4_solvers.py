@@ -4,27 +4,28 @@
 (b) groups of 3 on the sphere: chord-space convex surrogate (vectorised MM) vs. direct
     SLSQP optimisation on the sphere - how much is lost by the convex surrogate?
 (c) group selection: exact set-packing MILP (HiGHS) vs. greedy, with separation constraints,
-    for 40-120 flights per day; plus networkx blossom for the pairs-only (v1) special case.
+    for growing subsets of the evaluation day; plus networkx blossom for the pairs-only (v1) case.
 """
 import time
 
 import numpy as np
 import pandas as pd
 
-from common import DEFAULT, LEGACY, RESULTS, trained_models
+from common import DEFAULT, LEGACY, RESULTS, candidates, eval_dates, trained_models
 from ffp.airports import XY
 from ffp.config import with_
-from ffp.data import sample_instance
 from ffp.formation import LL, SELECTORS, candidate_groups, conflicts, group_values, refine_on_sphere
 from ffp.geo import gc_dist
 from ffp.geometry import solve_pair_socp, solve_pair_weiszfeld, solve_pairs_mm_batch
 
 # (a) ---------------------------------------------------------------------
-df = sample_instance(DEFAULT, 1000)
+DAY = eval_dates()[0]
+trained_models()                       # loads the dataset and airport tables
+df, _ = candidates(DEFAULT, DAY)
 O = np.array([XY[o] for o in df.origin]); D = np.array([XY[d] for d in df.dest]); c = df.burn.to_numpy()
 I, J = np.triu_indices(len(df), 1)
 k = df.direction.to_numpy()[I] == df.direction.to_numpy()[J]
-I, J = I[k][:150], J[k][:150]
+I, J = I[k][:150], J[k][:150]   # first 150 same-direction pairs
 t = time.perf_counter(); _, _, fm = solve_pairs_mm_batch(O[I], D[I], O[J], D[J], c[I], c[J], DEFAULT.eta); t_mm = time.perf_counter() - t
 gap_w, gap_mm, t_w, t_s = [], [], 0.0, 0.0
 for n, (a, b) in enumerate(zip(I, J)):
@@ -40,10 +41,10 @@ sub = pd.DataFrame({
 print(sub.to_string()); sub.to_csv(RESULTS / "e4_subproblem_solvers.csv", index=False)
 
 # (b) ---------------------------------------------------------------------
-cands = candidate_groups(df, DEFAULT)
+_, cands = candidates(DEFAULT, DAY)
 gs = cands.sets[3]
 rng = np.random.default_rng(0)
-pick = rng.choice(len(gs), 200, replace=False)
+pick = rng.choice(len(gs), min(200, len(gs)), replace=False)
 Oll = np.array([LL[o] for o in df.origin]); Dll = np.array([LL[d] for d in df.dest])
 gaps, t_ref = [], 0.0
 for g in pick:
@@ -64,23 +65,22 @@ print(sph.to_string()); sph.to_csv(RESULTS / "e4_sphere_refinement.csv", index=F
 # (c) ---------------------------------------------------------------------
 m = [m for m in trained_models() if m.kind == "gbm_l1"][0]
 rows = []
+n_all = len(df)
+sizes = sorted({min(40, n_all), min(70, n_all), n_all})
 for variant, base in [("v2 (groups<=3, separation)", DEFAULT), ("v1 (pairs only)", LEGACY)]:
-    for n_fl in [40, 80, 120]:
-        p = with_(base, n_flights=n_fl)
-        for s in range(1000, 1004):
-            d = sample_instance(p, s)
-            cg = candidate_groups(d, p)
-            eh = m.predict(d)
-            edges = group_values(cg, d, eh, p, "expected", m, np.random.default_rng(s))
-            conf = conflicts(cg, edges, p)
-            for name, f in SELECTORS.items():
-                try:
-                    t = time.perf_counter(); ch = f(len(d), cg, edges, conf); dt = time.perf_counter() - t
-                except ValueError:
-                    continue
-                rows.append({"variant": variant, "n_flights": n_fl, "seed": s, "selector": name,
-                             "candidate_groups": len(edges), "conflicts": len(conf), "time_s": dt,
-                             "objective_t": sum(v for _, _, v, _ in ch) / 1e3})
+    for n_fl in sizes:
+        d, cg = candidates(base, DAY, subset=n_fl)
+        eh = m.predict(d)
+        edges = group_values(cg, d, eh, base, "expected", m, np.random.default_rng(0))
+        conf = conflicts(cg, edges, base)
+        for name, f in SELECTORS.items():
+            try:
+                t = time.perf_counter(); ch = f(len(d), cg, edges, conf); dt = time.perf_counter() - t
+            except ValueError:
+                continue
+            rows.append({"variant": variant, "n_flights": len(d), "selector": name,
+                         "candidate_groups": len(edges), "conflicts": len(conf), "time_s": dt,
+                         "objective_t": sum(v for _, _, v, _ in ch) / 1e3})
 M = pd.DataFrame(rows)
 M.to_csv(RESULTS / "e4_matching_raw.csv", index=False)
 summ = M.groupby(["variant", "n_flights", "selector"])[["candidate_groups", "conflicts", "time_s", "objective_t"]].mean()

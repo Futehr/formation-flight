@@ -1,15 +1,16 @@
-"""Synthetic but structured data.
+"""Synthetic but structured flight data (used until real data is plugged in).
 
 * ``delay_ground_truth`` - the hidden data-generating process for departure delays
   (non-linear mean, heteroscedastic and right-skewed noise).
-* ``historical_flights`` - a training/test table of past flights with realised delays.
-* ``sample_instance``    - one planning day: a bank of transatlantic flights to pair.
+* ``generate_dataset``   - writes data/flights.csv, data/airports.csv, data/aircraft.csv in
+  exactly the format a real dataset must have (see README, "Using your own data").
+* ``historical_flights``, ``sample_instance`` - in-memory generators used by the tests.
 """
 import numpy as np
 import pandas as pd
 
-from .airports import (AIRCRAFT, AIRLINE_EFFECT, AIRLINES, CONGESTION, EUROPE,
-                       NORTH_AMERICA, XY)
+from .airports import (AIRCRAFT, AIRLINE_EFFECT, AIRLINES, CONGESTION, DEFAULT_AIRCRAFT,
+                       DEFAULT_AIRPORTS, EUROPE, NORTH_AMERICA, XY)
 from .config import Params
 
 FEATURES_CAT = ["origin", "airline", "aircraft", "dow"]
@@ -100,3 +101,53 @@ def sample_instance(p: Params, seed: int) -> pd.DataFrame:
     df["dist"] = [np.linalg.norm(XY[o] - XY[d]) for o, d in zip(df["origin"], df["dest"])]
     df["flight_id"] = [f"{o}-{d}-{i}" for i, (o, d) in enumerate(zip(df["origin"], df["dest"]))]
     return df
+
+
+def generate_dataset(out_dir, n_flights: int = 500, n_days: int = 5, seed: int = 0,
+                     start_date: str = "2026-03-02"):
+    """Write a synthetic dataset in the standard CSV format.
+
+    Every day has the same number of flights, half westbound (Europe -> North America,
+    departing 10:00-13:00 UTC) and half eastbound (18:00-21:00 UTC). Weather is drawn once per
+    airport and day. The true departure delay comes from ``delay_ground_truth``.
+    """
+    from pathlib import Path
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(seed)
+    eu = [k for k, v in DEFAULT_AIRPORTS.items() if v[2] == "EU"]
+    na = [k for k, v in DEFAULT_AIRPORTS.items() if v[2] == "NA"]
+    cong = {k: v[3] for k, v in DEFAULT_AIRPORTS.items()}
+    per_day = [n_flights // n_days + (1 if d < n_flights % n_days else 0) for d in range(n_days)]
+    rows, fid = [], 0
+    for d, n in enumerate(per_day):
+        date = pd.Timestamp(start_date) + pd.Timedelta(days=d)
+        weather = {a: rng.gamma(1.5, 0.6) for a in eu + na}
+        n_w = n // 2
+        for k in range(n):
+            west = k < n_w
+            origin = rng.choice(eu if west else na)
+            dest = rng.choice(na if west else eu)
+            minute = (600 if west else 1080) + rng.uniform(0, 180)
+            rows.append({
+                "flight_id": f"{rng.choice(AIRLINES)}{1000 + fid}", "date": date.strftime("%Y-%m-%d"),
+                "origin": origin, "dest": dest, "aircraft": rng.choice(list(DEFAULT_AIRCRAFT)),
+                "sched_dep": f"{int(minute) // 60:02d}:{int(minute) % 60:02d}",
+                "weather": round(weather[origin], 3), "buffer_min": round(rng.uniform(40, 120), 1),
+                "load_factor": round(rng.uniform(0.6, 1.0), 3), "_dow": date.dayofweek, "_hour": minute / 60,
+            })
+            rows[-1]["airline"] = rows[-1]["flight_id"][:3]
+            fid += 1
+    df = pd.DataFrame(rows)
+    feat = pd.DataFrame({"congestion": df["origin"].map(cong), "weather": df["weather"],
+                         "dep_hour": df["_hour"], "airline": df["airline"], "dow": df["_dow"],
+                         "buffer": df["buffer_min"], "load_factor": df["load_factor"]})
+    df["dep_delay_min"] = np.round(delay_ground_truth(feat, rng), 1)
+    cols = ["flight_id", "date", "airline", "origin", "dest", "aircraft", "sched_dep", "dep_delay_min",
+            "weather", "buffer_min", "load_factor"]
+    df[cols].to_csv(out / "flights.csv", index=False)
+    pd.DataFrame([{"code": k, "lat": v[0], "lon": v[1], "region": v[2], "congestion": v[3]}
+                  for k, v in DEFAULT_AIRPORTS.items()]).to_csv(out / "airports.csv", index=False)
+    pd.DataFrame([{"type": k, "burn_kg_per_km": v} for k, v in DEFAULT_AIRCRAFT.items()]).to_csv(
+        out / "aircraft.csv", index=False)
+    return df[cols]

@@ -17,7 +17,7 @@ class Params:
     speed_kmpm: float = 15.0     # cruise ground speed [km/min] (~900 km/h)
     # --- model structure ---------------------------------------------------
     k_max: int = 3               # max aircraft per formation (2 = pairs only)
-    max_extend: int = 3000       # groups of size K>=4 are built from the best max_extend groups of size K-1
+    max_extend: int = 3000       # groups of size K>=3 are built from the best max_extend groups of size K-1
     geometry: str = "sphere"     # "sphere": great-circle distances (+ refinement), "planar": projected
     refine_sphere: bool = True   # refine join/split of selected groups on the sphere (SLSQP)
     timing: str = "slot"         # "slot": departure slots + speed control + loiter; "tolerance": v1 rule
@@ -27,6 +27,8 @@ class Params:
     max_delay: float = 55.0      # max planned induced arrival delay [min]
     sep_km: float = 50.0         # two rendezvous closer than this in space ...
     sep_min: float = 5.0         # ... and time are not allowed together (0 disables)
+    mip_gap: float = 0.005       # stop the selection MILP within 0.5 % of the proven optimum
+    mip_time_limit: float = 60.0 # seconds; the best solution found so far is used after that
     # --- timing recourse ("slot" timing) -----------------------------------
     speed_adj: float = 0.03      # cruise speed may change by +-3 % before the rendezvous
     speed_fuel_k: float = 10.0   # fuel per km multiplied by (1 + k * sigma^2) at speed factor (1+sigma)

@@ -1,0 +1,4 @@
+method,pairs,total_time_s,max_rel_gap_vs_SOCP,mean_rel_gap_vs_SOCP
+cvxpy SOCP (Clarabel),150,0.9353822100003981,0.0,0.0
+block Weiszfeld (ours),150,0.9920223699984945,8.686428008574508e-08,7.473267976005523e-09
+vectorised MM (ours),150,0.16572537999991255,4.2325573717722685e-08,-7.10698780743413e-10

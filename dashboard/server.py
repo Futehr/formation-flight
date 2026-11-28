@@ -32,10 +32,10 @@ sys.path.insert(0, str(ROOT / "experiments"))
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
-from common import trained_models  # noqa: E402
-from ffp.airports import AIRCRAFT, AIRPORTS, CONGESTION, EUROPE, XY  # noqa: E402
+from common import candidates, dates, flights, trained_models  # noqa: E402
+from ffp.airports import AIRCRAFT, AIRPORTS, CONGESTION, REGION, XY  # noqa: E402
 from ffp.config import DEFAULT, LEGACY, with_  # noqa: E402
-from ffp.data import sample_instance  # noqa: E402
+from ffp.synth import sample_instance  # noqa: E402  (only for the v1 reproduction check)
 from ffp.formation import LL, SELECTORS, candidate_groups, plan_day, position_etas  # noqa: E402
 from ffp.geo import gc_dist  # noqa: E402
 from ffp.geometry import solve_pair_socp, solve_pair_weiszfeld, solve_pairs_mm_batch  # noqa: E402
@@ -43,8 +43,9 @@ from ffp.planner import MATCHERS as V1_MATCHERS  # noqa: E402
 
 PORT = int(os.environ.get("PORT", 8000))
 LOCK = threading.Lock()  # sklearn/cvxpy calls are serialised
-print("Loading trained delay models (first start trains them, ~1 min)...", flush=True)
+print("Loading the delay models (trained automatically on the first start, a few seconds)...", flush=True)
 MODELS = {m.name: m for m in trained_models()}
+ORACLE_CACHE: dict = {}
 CAND_CACHE: dict = {}
 
 
@@ -64,12 +65,8 @@ PARAM_SPEC = {  # name: (type, min, max) or (type, allowed values)
     "sep_km": (float, 0, 500), "sep_min": (float, 0, 60),
     "speed_adj": (float, 0.0, 0.1), "loiter_max": (float, 0, 60),
     "sync_tol": (float, 0.5, 60), "fail_penalty": (float, 0, 50000), "delay_cost": (float, 0, 1000),
-    "n_flights": (int, 4, 140), "risk_aversion": (float, 0, 5),
+    "risk_aversion": (float, 0, 5),
 }
-GEOM_KEYS = ("n_flights", "bank_minutes", "eta", "eta_decay", "rotate_leader", "max_detour", "k_max", "geometry",
-             "max_extend")
-
-
 def _params(q):
     kw = {}
     for k, spec in PARAM_SPEC.items():
@@ -85,14 +82,16 @@ def _params(q):
     return with_(DEFAULT, **kw)
 
 
-def _instance(p, seed):
-    key = (seed,) + tuple(getattr(p, k) for k in GEOM_KEYS)
-    if key not in CAND_CACHE:
-        if len(CAND_CACHE) > 30:
-            CAND_CACHE.clear()
-        df = sample_instance(p, seed)
-        CAND_CACHE[key] = (df, candidate_groups(df, p))
-    return CAND_CACHE[key]
+def _date(q):
+    ds = sorted(flights()["date"].unique())
+    d = q.get("date", [dates()[2][0]])[0]
+    if d not in ds:
+        raise ValueError(f"unknown date {d}; available: {ds}")
+    return d
+
+
+def _seed(date):
+    return int(pd.Timestamp(date).strftime("%Y%m%d"))
 
 
 def _r(x, d=4):
@@ -100,6 +99,7 @@ def _r(x, d=4):
 
 
 def _run(df, cands, p, model_name, mode, selector, seed):
+    """Plan one day with one predictor/planner and fly it with the true delays."""
     if mode == "oracle":
         eps_hat, plan_mode, model = df["delay"].to_numpy(), "deterministic", None
     else:
@@ -111,7 +111,8 @@ def _run(df, cands, p, model_name, mode, selector, seed):
 
 def plan(q):
     p = _params(q)
-    seed = int(q.get("seed", ["1000"])[0])
+    date = _date(q)
+    seed = _seed(date)
     model_name = q.get("model", ["GBM (absolute loss)"])[0]
     mode = q.get("mode", ["expected"])[0]
     selector = q.get("matcher", ["milp"])[0]
@@ -122,9 +123,14 @@ def plan(q):
     if selector not in SELECTORS:
         raise ValueError(f"unknown selection method {selector}")
     t0 = time.perf_counter()
-    df, cands = _instance(p, seed)
+    df, cands = candidates(p, date)
     eps_hat, summary, records = _run(df, cands, p, model_name, mode, selector, seed)
-    _, oracle, _ = _run(df, cands, p, model_name, "oracle", "milp", seed)
+    okey = (date,) + tuple(sorted(p.__dict__.items()))
+    if okey not in ORACLE_CACHE:                 # the oracle does not depend on predictor or planner
+        if len(ORACLE_CACHE) > 50:
+            ORACLE_CACHE.clear()
+        ORACLE_CACHE[okey] = _run(df, cands, p, model_name, "oracle", "milp", seed)[1]
+    oracle = ORACLE_CACHE[okey]
     eps = df["delay"].to_numpy()
     in_group = {}
     groups = []
@@ -154,15 +160,15 @@ def plan(q):
     flights = []
     for k, r in enumerate(df.itertuples()):
         flights.append({
-            "id": k, "origin": r.origin, "dest": r.dest, "direction": r.direction,
+            "id": k, "flight_id": str(r.flight_id), "origin": r.origin, "dest": r.dest, "direction": r.direction,
             "aircraft": r.aircraft, "airline": r.airline, "burn": r.burn, "sched_min": round(r.sched, 1),
-            "weather": round(r.weather, 2), "pred_delay": round(float(eps_hat[k]), 1),
+            "weather": round(float(getattr(r, "weather", float("nan"))), 2), "pred_delay": round(float(eps_hat[k]), 1),
             "true_delay": round(float(eps[k]), 1), "group": in_group.get(k),
             "o": AIRPORTS[r.origin], "d": AIRPORTS[r.dest],
             "dist_km": round(float(gc_dist(LL[r.origin], LL[r.dest]))),
         })
     return {
-        "params": {**p.__dict__, "seed": seed, "model": model_name, "mode": mode, "matcher": selector},
+        "params": {**p.__dict__, "date": date, "seed": seed, "model": model_name, "mode": mode, "matcher": selector},
         "summary": {**summary, "candidates": len(cands),
                     "candidates_by_size": {k: len(v) for k, v in cands.sets.items()}},
         "oracle": oracle, "groups": groups, "flights": flights,
@@ -172,14 +178,15 @@ def plan(q):
 
 def compare(q):
     p = _params(q)
-    seed = int(q.get("seed", ["1000"])[0])
-    df, cands = _instance(p, seed)
+    date = _date(q)
+    seed = _seed(date)
+    df, cands = candidates(p, date)
     rows = []
     for name in MODELS:
         for mode in ("deterministic", "expected"):
             rows.append({"model": name, "mode": mode, **_run(df, cands, p, name, mode, "milp", seed)[1]})
     rows.append({"model": "oracle (true delays)", "mode": "oracle", **_run(df, cands, p, None, "oracle", "milp", seed)[1]})
-    return {"seed": seed, "rows": rows}
+    return {"date": date, "rows": rows}
 
 
 def _csv(name):
@@ -251,11 +258,16 @@ def verify():
 
 
 def meta():
+    df = flights()
+    tr, cal, ev = dates()
+    corr = df[df.date.isin(ev)]["direction"].value_counts()
     return {"models": list(MODELS), "modes": ["deterministic", "expected", "oracle"], "matchers": list(SELECTORS),
             "defaults": DEFAULT.__dict__, "param_spec": {k: list(v[1:]) if v[1] is not None else None for k, v in PARAM_SPEC.items()},
-            "airports": {k: {"latlon": v, "region": "EU" if k in EUROPE else "NA", "congestion": CONGESTION[k]}
-                         for k, v in AIRPORTS.items()},
-            "aircraft": AIRCRAFT}
+            "airports": {k: {"latlon": v, "region": REGION[k], "congestion": CONGESTION[k]} for k, v in AIRPORTS.items()},
+            "aircraft": AIRCRAFT,
+            "dates": sorted(df["date"].unique()), "train_dates": tr, "calibration_dates": cal, "eval_dates": ev,
+            "corridors": [{"code": c, "label": c.replace(">", " → "), "flights_on_eval_days": int(n)} for c, n in corr.items()],
+            "n_flights": int(len(df))}
 
 
 def _clean(o):

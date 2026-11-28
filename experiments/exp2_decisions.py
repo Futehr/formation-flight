@@ -15,10 +15,10 @@ R = evaluate_planners(models, DEFAULT)
 R.to_csv(RESULTS / "e2_raw.csv", index=False)
 
 R["planner"] = R["model"] + " | " + R["mode"]
-ref = R[R.planner == "GBM (squared loss) | deterministic"].set_index("seed")["saving_pct"]
+ref = R[R.planner == "GBM (squared loss) | deterministic"].set_index("day")["saving_pct"]
 rows = []
 for name, g in R.groupby("planner", sort=False):
-    g = g.set_index("seed")
+    g = g.set_index("day")
     m, ci = mean_ci(g["saving_pct"])
     dm, dci = mean_ci(g["saving_pct"] - ref)
     rows.append({"planner": name, "saving_pct": m, "ci95": ci, "diff_vs_GBM_L2_det": dm, "diff_ci95": dci,
@@ -38,7 +38,7 @@ colors = ["tab:blue" if "deterministic" in i else "tab:green" for i in t.index]
 ax.barh(range(len(t)), t["saving_pct"], xerr=t["ci95"], color=colors)
 ax.axvline(tab.loc["oracle (true delays) | oracle", "saving_pct"], color="k", ls="--", label="oracle (perfect delays)")
 ax.set_yticks(range(len(t)), t.index, fontsize=8)
-ax.set_xlabel("realised fuel saving [% of total solo fuel], mean ± 95% CI over 40 days")
+ax.set_xlabel("realised fuel saving [% of total solo fuel], mean ± 95% CI over the evaluation days")
 ax.legend(loc="lower right")
 ax.set_title("Downstream decision quality (blue: deterministic, green: expected-value planner)")
 fig.tight_layout()
