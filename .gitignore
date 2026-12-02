@@ -6,3 +6,5 @@ results/log_*.txt
 report/*.aux
 report/*.log
 report/*.out
+report/
+presentation/
