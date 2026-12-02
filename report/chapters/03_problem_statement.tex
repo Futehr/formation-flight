@@ -1,0 +1,29 @@
+% ===================================================================
+\section{Problem statement}\label{sec:problem}
+% ===================================================================
+We consider all transatlantic departures of one day between 17 large airports in Europe and North America. For every flight the
+schedule, origin, destination, airline and aircraft type are known in advance; the departure delay is not. In the morning of the
+day of operation, a planner decides:
+\begin{enumerate}
+\item \textbf{Who flies together:} groups of two or three flights in the same direction (four as an option).
+\item \textbf{Who leads:} the order of the aircraft in each formation.
+\item \textbf{Where:} the join point $J$ and the split point $S$ of each formation on the curved Earth.
+\item \textbf{When:} a departure slot for each member, which may mean a planned ground hold.
+\end{enumerate}
+The objective is the \emph{realised} net fuel saving of the whole day: the fuel of all flights flying their direct routes alone,
+minus the fuel actually burned after the plan has been flown with the true delays. Detours, speed changes and loitering are
+charged; a formation in which a member misses the rendezvous only yields the benefit for the members that met. Operational
+constraints limit the detour of every aircraft, the ground hold, the delay that the formation adds to each flight, and the distance
+between two rendezvous in the same airspace.
+
+\Cref{fig:pipeline} shows the pipeline. For each flight the ML stage gives a point forecast of the delay and a set of error
+scenarios. The optimisation stage then takes candidate groups, computes their geometry and timing, values them over the scenarios
+and selects groups that do not overlap. Finally, we execute the selected plan with the true delays.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{fig_pipeline.png}
+\caption{The prediction-then-optimisation pipeline. Blue: data and machine learning (stage 1); orange: geometry and timing of a
+single candidate group; green: decision; purple: evaluation with the true delays.}
+\label{fig:pipeline}
+\end{figure}

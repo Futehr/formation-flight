@@ -15,6 +15,7 @@ import pandas as pd
 
 from common import DEFAULT, LEGACY, RESULTS, evaluate_planners, mean_ci, trained_models
 from ffp.config import with_
+from ffp.dataset import fingerprint
 
 SEEDS = None  # = the evaluation days of data/dataset.json
 gbm = [m for m in trained_models() if m.kind == "gbm_l1"]
@@ -30,11 +31,15 @@ steps = [
     ("v2, eta_decay = 0.8", with_(DEFAULT, eta_decay=0.8)),
 ]
 out_csv = RESULTS / "e6_ablation.csv"
-done = pd.read_csv(out_csv) if out_csv.exists() else pd.DataFrame(columns=["variant"])
+FP = fingerprint()
+done = pd.read_csv(out_csv) if out_csv.exists() else pd.DataFrame(columns=["variant", "data"])
+if "data" not in done.columns:
+    done["data"] = ""
+done = done[done["data"] == FP]                    # results of other data are discarded
 rows = done.to_dict("records")
 for name, p in steps:
     if name in set(done["variant"]):
-        continue                                   # resume: variant already computed
+        continue                                   # resume: variant already computed on the same data
     R = evaluate_planners(gbm, p, SEEDS)
     for mode, g in R.groupby("mode"):
         m, ci = mean_ci(g["saving_pct"])
@@ -43,10 +48,10 @@ for name, p in steps:
                      "mean_group_size": g["mean_group_size"].mean(), "success_rate": g["success_rate"].mean(),
                      "extra_delay_min": g["mean_extra_delay_paired"].mean(),
                      "separation_conflicts": g["separation_conflicts"].mean(),
-                     "refine_gain_kg": g["refine_gain_kg"].mean()})
+                     "refine_gain_kg": g["refine_gain_kg"].mean(), "data": FP})
     pd.DataFrame(rows).to_csv(out_csv, index=False)   # save after every variant
     print(name, "done", flush=True)
-A = pd.DataFrame(rows)
+A = pd.DataFrame(rows).drop(columns="data")
 pd.set_option("display.width", 220)
 print(A.round(3).to_string())
 

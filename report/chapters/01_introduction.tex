@@ -1,0 +1,45 @@
+% ===================================================================
+\section{Introduction}
+% ===================================================================
+\subsection{Motivation}
+Aviation is responsible for roughly 2--3\% of global CO$_2$ emissions, and fuel is one of the largest operating costs of an
+airline. Most ways of reducing fuel burn need new aircraft, new engines or new fuels, and these take decades to roll out.
+\emph{Formation flight} works with the aircraft that already exist; only the scheduling and routing change.
+
+A wing that produces lift sheds a vortex at each wingtip. Outside the vortex core the air moves upward (upwash). An aircraft that
+places one wingtip in this upwash, at a distance of roughly one to two kilometres behind the leader, experiences a smaller
+effective angle of attack, has less lift-induced drag and therefore needs less thrust. Migratory birds use the same effect when
+they fly in a V. Flight tests with two C-17 transport aircraft measured an average fuel-flow reduction of about 7--8\% for the
+trailing aircraft~\cite{pahle2012}, and Airbus' \emph{fello'fly} programme reported 5--10\% savings per trip for the follower in
+demonstration flights~\cite{airbus2019}. The leader itself does not save anything.
+
+The saving only applies to the part of the trip flown together. If two flights leave from different European airports for
+different North American airports, both have to leave their direct routes to meet, and the earlier one has to wait for the later
+one. So whether a formation is worth it depends on the route geometry and on timing, and the timing is uncertain. Departure delays
+of tens of minutes are common, so a formation planned with the scheduled times will often fail because one aircraft is late. Kent and Richards showed that ground delays can erase a large part of the expected
+benefit~\cite{kent2014delay}.
+
+\subsection{The problem as prediction followed by optimisation}
+Formation flight therefore fits course project P28 well. A machine-learning model predicts an uncertain quantity (the departure
+delay of each flight), and an optimisation model uses this prediction to decide who flies with whom, where and when. P28 asks for
+three things, and our experiments are organised around them: to evaluate both the predictive accuracy and the quality of the
+downstream decision, to compare decisions based on a simple baseline predictor with decisions based on a stronger predictor, and to
+show that the best predictor need not produce the best decision. The third point is the main idea behind ``Smart Predict-then-Optimize''~\cite{elmachtoub2022}. A forecast is only useful insofar
+as it improves the decision, and the kind of error that hurts the decision may be quite different from the squared error.
+
+\subsection{What we did}
+We formulate the formation-flight decision under delay uncertainty as one mathematical model (\cref{sec:model}). It covers
+formations of up to $K_{\max}$ aircraft, the order of the aircraft, join and split points on great-circle routes, departure slots,
+speed control and loitering as recourse, the fuel lost when a rendezvous fails, and a set-packing selection with separation
+constraints. To solve it (\cref{sec:method}) we use a vectorised majorise--minimise algorithm that handles all candidate groups at
+once, a convex chord-space approximation of great circles, Monte-Carlo valuation and an exact integer program, and we prove the main
+properties we rely on. The Python implementation (\cref{sec:impl}) can read real flight data, has 27 automated tests and comes with
+an interactive dashboard. Finally, we run six experiments (\cref{sec:exp}): prediction accuracy, a comparison of predictors and
+planners, a sensitivity analysis that includes the fuel--delay trade-off, a comparison of algorithms, the choice of the forecast
+quantile by decision quality, and an ablation study.
+
+\subsection{Structure of the report}
+\Cref{sec:background} summarises background and related work. \Cref{sec:problem} states the decision problem informally,
+\cref{sec:model} gives the mathematical formulation and \cref{sec:method} the solution methods. \Cref{sec:impl} describes data and
+implementation, \cref{sec:exp} the experiments and results. \Cref{sec:open} outlines future work
+(real delay data, wind). \Cref{sec:disc} discusses the results and limitations, \cref{sec:concl} concludes.

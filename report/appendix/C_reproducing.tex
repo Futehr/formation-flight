@@ -1,0 +1,13 @@
+% ===================================================================
+\section{Reproducing the results}\label{app:repro}
+% ===================================================================
+\begin{verbatim}
+python -m venv .venv && .venv\Scripts\activate     (Windows)
+pip install -r requirements.txt
+python run.py test            # 27 tests
+python run.py dashboard       # web application at http://localhost:8000
+python run.py experiments     # E1-E6, about 6 hours (5 days x 400 flights)
+python report/make_figures.py # additional figures of this report
+\end{verbatim}
+To use another dataset, replace \texttt{data/flights.csv}, \texttt{data/airports.csv} and \texttt{data/aircraft.csv} (format in
+the README) and adjust \texttt{data/dataset.json}; the models are retrained automatically on the next run.

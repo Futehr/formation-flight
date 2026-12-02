@@ -1,0 +1,44 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\input{preamble}
+
+\title{\IfFileExists{figures/unibo_logo.png}{\includegraphics[height=3.2cm]{figures/unibo_logo.png}\\[14pt]}{}%
+{\large Alma Mater Studiorum -- Universit\`a di Bologna}\\[2pt]
+{\normalsize Department of Mathematics \textperiodcentered{} Second Cycle Degree Programme (LM) in Mathematics}\\[18pt]
+\textbf{Formation Flight under Departure-Delay Uncertainty}\\[6pt]
+\Large Predicting delays, then optimising who flies together\\[12pt]
+\normalsize Course: C9789 -- Artificial Intelligence and Decision Making (6 CFU), Academic Year 2026/2027\\
+Project P28: prediction followed by optimisation\\[4pt]
+Instructor: Prof.\ Davide La Torre, PhD, PhD, HDR\\
+Full Professor, Department of Mathematics, University of Bologna}
+\author{Lenard Jannes Fehr \and Yurii Ishchenko \and Timoth\'ee van Beek}
+\date{\today}
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+\input{abstract}
+
+{\small\tableofcontents}
+\newpage
+
+\input{chapters/01_introduction}
+\input{chapters/02_background}
+\input{chapters/03_problem_statement}
+\input{chapters/04_formulation}
+\input{chapters/05_solution_methods}
+\input{chapters/06_implementation}
+\input{chapters/07_experiments}
+\input{chapters/08_future_work}
+\input{chapters/09_discussion}
+\input{chapters/10_conclusion}
+\input{chapters/11_contributions}
+
+\input{references}
+
+\appendix
+\input{appendix/A_notation}
+\input{appendix/B_sensitivity}
+\input{appendix/C_reproducing}
+
+\end{document}

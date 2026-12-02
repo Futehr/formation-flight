@@ -5,7 +5,7 @@
   "split": "auto",
   "train_fraction": 0.6,
   "calibration_fraction": 0.2,
-  "eval_days": 1,
-  "calibration_days": 1,
+  "eval_days": 5,
+  "calibration_days": 3,
   "seed": 0
 }

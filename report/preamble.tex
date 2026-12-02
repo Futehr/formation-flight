@@ -1,0 +1,44 @@
+% Packages, commands and page style
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage[most]{tcolorbox}
+\usepackage{fancyhdr}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage[nameinlink,capitalise]{cleveref}
+
+\graphicspath{{figures/}{../results/}}
+\emergencystretch=1.5em
+\setlist{nosep,leftmargin=*}
+\setlength{\parskip}{3pt}
+\setlength{\tabcolsep}{5pt}
+\theoremstyle{plain}
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\F}{\mathcal{F}}
+\newcommand{\G}{\mathcal{G}}
+\newcommand{\C}{\mathcal{C}}
+\newcommand{\edit}[1]{\textcolor{red!70!black}{[#1]}}
+\newtcolorbox{todobox}[1]{colback=orange!6,colframe=orange!70!black,title={#1},fonttitle=\bfseries,boxrule=0.6pt,arc=2pt}
+\newtcolorbox{keybox}{colback=blue!4,colframe=blue!50!black,boxrule=0.5pt,arc=2pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Formation flight under delay uncertainty}
+\fancyhead[R]{\small C9789 AI and Decision Making \textperiodcentered{} University of Bologna}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}

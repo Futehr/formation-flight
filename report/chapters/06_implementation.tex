@@ -1,0 +1,68 @@
+% ===================================================================
+\section{Implementation and data}\label{sec:impl}
+% ===================================================================
+\subsection{Data}
+\paragraph{Why synthetic data.}
+We could not get a flight-level delay dataset with all the features we wanted, so to develop and test the pipeline we generate
+delays from a documented data-generating process. The models never see its formula. The data layer is built so that a
+real dataset in the same CSV format can replace the synthetic one without changing any code (\cref{sec:open}).
+
+\paragraph{Network and fleet.}
+17 real airports: 9 in Europe (LHR, CDG, FRA, AMS, MAD, FCO, MUC, ZRH, DUB) and 8 in North America (JFK, BOS, ORD, ATL, IAD, YYZ,
+MIA, DFW), each with a congestion index between 0.35 (DUB) and 0.95 (LHR). Five wide-body types with cruise burn rates between
+5.2 kg/km (B787) and 7.4 kg/km (B777), and five fictitious airlines.
+
+\paragraph{Data-generating process.}
+For a flight with departure hour $t$, origin congestion $\chi\in[0,1]$, weather severity $w\ge0$, turnaround buffer $b$ [min] and
+load factor $\lambda_{\text{LF}}$,
+\begin{align}
+\mu&=4+18\,\chi\,p(t)+14\max(0,w-1)^{1.3}+a_{\text{airline}}+6\cdot\mathbb 1\{\text{Fri/Sun}\}-0.12(b-60)+5\,\lambda_{\text{LF}}\,\chi,\\
+s&=3+5\chi+7w,\qquad
+\varepsilon=\max\big(-10,\ \mu+s\,z\big),
+\end{align}
+where $p(t)$ is a daily congestion profile with morning and evening peaks and $z$ is a standardised log-normal variable (mean 0,
+variance 1, right-skewed). We made the process non-linear (a weather threshold, an interaction between congestion and hour) and
+heteroscedastic (more spread with bad weather and congestion), because otherwise neither delay prediction nor uncertainty modelling
+would be a real problem.
+
+\paragraph{The dataset used in this report.}
+\texttt{data/flights.csv} contains 8{,}000 flights on 20 consecutive days (2 to 21 March 2026), 400 per day: 200 westbound
+departures between 10:00 and 13:00 UTC and 200 eastbound departures between 18:00 and 21:00 UTC. Real traffic between these 17
+hubs is roughly 400--600 transatlantic flights per day, so this is a realistic volume. Weather is drawn once per airport and day. The delays have
+mean 21.1 min, median 17.8 min and standard deviation 17.3 min, and range from $-10$ to $+240$ min.
+
+The data are split \emph{by date}, so that no information from an evaluation day leaks into training: the first 12 days are used for
+training (4{,}800 flights), the next 3 days for calibrating the error model and for tuning (1{,}200 flights), and the last 5 days
+(17--21 March, 2{,}000 flights) for evaluation. Every experiment plans and executes each of the 5 evaluation days separately; we report
+the mean over the days with a 95\% confidence interval ($t$-distribution, 4 degrees of freedom), and for comparisons between
+planners the \emph{paired} difference on the same days, which removes the day-to-day variation. Our first version used a single day
+with 1{,}000 flights, split within the day. With only one realisation per configuration we could not say which differences were
+real, which is why we moved to several days. The old results are still in \texttt{results/one\_day/} and agree qualitatively with
+the ones reported here.
+
+\subsection{Software}
+The code is written in Python 3 with numpy, scipy (SLSQP, HiGHS MILP), pandas, scikit-learn~\cite{sklearn} (linear regression,
+\texttt{HistGradientBoostingRegressor}), cvxpy (reference solver), networkx (blossom) and matplotlib. Its structure:
+\begin{itemize}
+\item \texttt{src/ffp/dataset.py}: loading and validation of the CSV files, feature construction, train/calibration/evaluation split;
+\item \texttt{src/ffp/predict.py}: the delay models and the error model;
+\item \texttt{src/ffp/formation.py}: geometry, timing, simulation, valuation and selection (model v2);
+\item \texttt{src/ffp/geometry.py}, \texttt{planner.py}: model v1, kept for comparison;
+\item \texttt{experiments/}: one script per experiment (E1--E6), writing CSV files and figures to \texttt{results/};
+\item \texttt{dashboard/}: a local web application that plans any day live and animates the formations on a map;
+\item \texttt{run.py}: a single entry point (\texttt{dashboard}, \texttt{train}, \texttt{data}, \texttt{experiments}, \texttt{test}).
+\end{itemize}
+
+\paragraph{Model settings.}
+Gradient boosting uses 400 boosting iterations at most, learning rate 0.05, and a leaf size that adapts to the amount of data. With
+fewer than 5{,}000 training flights (our case: 4{,}800) the trees are limited to 8 leaves and early stopping on a 20\% validation
+fraction is used, which prevents overfitting. Categorical features are one-hot encoded, numeric features standardised.
+
+\subsection{Testing and reproducibility}
+27 automated tests check, among others: the closed-form merge angle and the identical-route saving; \cref{prop:order} by
+enumerating all leader orders; agreement of the MM solver with cvxpy for groups of three; the slot timing and the hold buffer; the
+separation constraints; the exact reproduction of model v1 by the \texttt{LEGACY} parameters; and the data layer (missing columns,
+unknown airports, optional columns, split sizes). All random seeds are fixed. The trained models are cached together with a
+fingerprint of the data files and retrained automatically when the data change. \texttt{python run.py experiments} reproduces every
+number in \cref{sec:exp} (about 6 hours on a laptop for 5 evaluation days of 400 flights; E3 takes about half of the time); \texttt{python run.py dashboard} starts the
+dashboard without running any experiment.

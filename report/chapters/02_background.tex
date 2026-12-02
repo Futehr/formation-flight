@@ -1,0 +1,37 @@
+% ===================================================================
+\section{Background and related work}\label{sec:background}
+% ===================================================================
+\paragraph{Aerodynamics of formation flight.}
+The benefit of flying in the upwash of a leading aircraft has been studied since the early 20th century for birds and since the
+1990s for aircraft. For a two-aircraft echelon, the induced-drag reduction of the follower depends on the lateral and vertical
+offset and is largest when the wingtips slightly overlap. For the size of the effect we rely on flight tests.
+The NASA/USAF C-17 tests measured 7--8\% average fuel-flow reduction for the trailing aircraft at cruise~\cite{pahle2012}; the
+Airbus \emph{fello'fly} demonstrations with two A350 aircraft reported 5--10\%~\cite{airbus2019}. We use $\eta=7\%$ as the default
+and vary it between 3\% and 10\%. We found little data for three or more aircraft. In an echelon each follower flies in the wake of
+the aircraft directly in front of it, so as a first assumption we give every follower the same benefit, and we try a decreasing
+benefit in the sensitivity analysis.
+
+\paragraph{Routing for formation flight.}
+For two aircraft that start and end at different points, the optimal join and split points solve a weighted Fermat--Weber
+(Steiner-type) problem. Kent and Richards derived analytic solutions for two-aircraft formations and studied the routing of fleets
+of commercial flights~\cite{kent2015}. They also showed that ground delay reduces the benefit and that formations must be planned
+with delays in mind~\cite{kent2014delay}. Compared with their work, we add a learned delay distribution for each flight and an
+explicit recourse model.
+
+\paragraph{Delay prediction.}
+Departure delays depend on the airport and its congestion, the time of day, the airline and aircraft rotation, the weather and the
+turnaround buffer. For tabular data like this, tree ensembles such as gradient boosting~\cite{friedman2001} are the usual
+baseline. Delays are right-skewed, so the conditional mean, median and upper quantiles are quite different; quantile regression with
+the pinball loss~\cite{koenker1978} estimates them directly.
+
+\paragraph{Predict-then-optimise.}
+In a two-stage pipeline, the predictor is usually trained to minimise a statistical loss, and its output is then plugged into an
+optimisation problem. Elmachtoub and Grigas~\cite{elmachtoub2022} showed that training for the decision loss can give better
+decisions than training for accuracy. We do not train end-to-end, but E5 looks at a simple version of the same question by choosing
+the forecast quantile according to the decision it leads to rather than its accuracy.
+
+\paragraph{Stochastic optimisation and set packing.}
+Valuing a formation by its expected outcome over error scenarios is a sample-average approximation of a two-stage stochastic
+program with recourse. Selecting non-overlapping formations is weighted set packing; for pairs only it reduces to maximum-weight
+matching, which Edmonds' blossom algorithm solves in polynomial time~\cite{edmonds1965}. For larger groups the problem is NP-hard,
+and we solve it with a branch-and-bound MILP solver (HiGHS~\cite{highs}).

@@ -1,0 +1,256 @@
+% ===================================================================
+\section{Mathematical formulation}\label{sec:model}
+% ===================================================================
+\subsection{Sets, data and parameters}
+$\F$ is the set of flights of one day. Flight $i\in\F$ has origin $O_i$ and destination $D_i$ (latitude and longitude), a cruise
+fuel burn $c_i$ [kg/km] determined by its aircraft type, a scheduled departure time $s_i$ [min] and a departure delay
+$\varepsilon_i$ [min], which is unknown when the plan is made. $d(\cdot,\cdot)$ denotes the great-circle distance on a sphere of
+radius $R=6371$ km and $v=15$ km/min the cruise speed. The solo fuel of flight $i$ is $c_i\,d(O_i,D_i)$; the total solo fuel of the
+day is the reference for all percentages. A \emph{group} $g\subseteq\F$ is a set of $2\le|g|\le K_{\max}$ flights in the same
+direction. \Cref{tab:params} lists all parameters.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{llr}
+\toprule
+Symbol & Meaning & Default \\
+\midrule
+$K_{\max}$ & maximum formation size & 3 \\
+$\eta$ & fuel reduction of the first follower on the shared segment & 7\% \\
+$\gamma$ & rear-position factor: the $q$-th follower obtains $\eta\gamma^{q-1}$ & 1 \\
+$\delta$ & maximum relative detour of every member & 8\% \\
+$H$ & maximum planned ground hold & 40 min \\
+$\bar D$ & maximum planned induced arrival delay & 55 min \\
+$\sigma$ & maximum cruise-speed change before the rendezvous & $\pm 3\%$ \\
+$\kappa$ & speed penalty: fuel per km $\times(1+\kappa\varsigma^2)$ at speed factor $1+\varsigma$ & 10 \\
+$L$ & maximum loiter time at the rendezvous & 10 min \\
+$\rho$ & loiter burn per minute as a share of cruise burn per minute & 0.7 \\
+$\pi$ & penalty when a formation does not fully form & 0 kg \\
+$\omega$ & fuel-equivalent cost of one minute of induced arrival delay & 0 kg/min \\
+$(r_{\text{sep}},t_{\text{sep}})$ & minimum separation between two rendezvous & 50 km, 5 min \\
+$N$ & number of error scenarios per flight & 300 \\
+$\lambda$ & risk aversion (mean--standard deviation planner) & 0 \\
+\bottomrule
+\end{tabular}
+\caption{Model parameters and their default values (\texttt{src/ffp/config.py}). All are varied in the experiments.}
+\label{tab:params}
+\end{table}
+
+\subsection{Stage 1: delay prediction}\label{sec:stage1}
+\paragraph{Point forecast.}
+Each flight has a feature vector $x_i$: origin airport, airline, aircraft type, weekday, scheduled departure hour, airport
+congestion index and, if available, weather severity, turnaround buffer and load factor. A regression model $f_\theta$ maps the
+features to a point forecast,
+\begin{equation}
+\hat\varepsilon_i=f_\theta(x_i),\qquad
+\theta=\arg\min_\theta\ \sum_{n\in\text{train}}\ell\big(\varepsilon_n-f_\theta(x_n)\big).
+\label{eq:erm}
+\end{equation}
+The loss $\ell$ determines \emph{which} property of the conditional distribution $\varepsilon\mid x$ is estimated:
+\begin{itemize}
+\item squared loss $\ell(u)=u^2$: the conditional mean $\E[\varepsilon\mid x]$;
+\item absolute loss $\ell(u)=|u|$: the conditional median;
+\item pinball loss $\ell_\alpha(u)=\max\big(\alpha u,(\alpha-1)u\big)$: the conditional $\alpha$-quantile $q_\alpha(\varepsilon\mid x)$.
+\end{itemize}
+The last statement is the classical result of quantile regression~\cite{koenker1978}: the derivative of
+$\E[\ell_\alpha(\varepsilon-q)]$ with respect to $q$ is $P(\varepsilon\le q)-\alpha$, which vanishes at the $\alpha$-quantile.
+Because delays are right-skewed, mean, median and upper quantiles differ by several minutes. This matters for the decision: a
+forecast that is too low leads to a slot that is too early, which cannot be corrected (\cref{sec:exec}).
+
+\paragraph{Error distribution.}
+The decision stage also needs to know how wrong the forecast can be. Let $r_i=\varepsilon_i-\hat\varepsilon_i$ be the forecast
+error. Some flights are much harder to predict than others (heteroscedasticity); a departure from a congested airport in bad weather
+is far less predictable than one from a quiet airport in good weather. We therefore fit a second model, a scale model
+\begin{equation}
+\hat s(x)\approx\E\big[\,|r|\mid x\,\big],
+\end{equation}
+on \emph{calibration} flights that were not used to train $f_\theta$. Gradient boosting with the Poisson loss is used because
+$|r|\ge0$. The calibration flights are split in two halves: the first half trains $\hat s$, the second half is sorted into bins by
+$\hat s$ (at least 25 flights per bin, at most 10 bins). For a new flight $i$, the error scenarios
+$r_i^{(1)},\dots,r_i^{(N)}$ are drawn with replacement from the observed errors in the bin of $\hat s(x_i)$, and
+\begin{equation}
+\varepsilon_i^{(n)}=\hat\varepsilon_i+r_i^{(n)},\qquad n=1,\dots,N.
+\end{equation}
+We resample observed errors rather than assume a normal distribution so that the skewness is kept, and we use calibration data
+rather than training residuals because in-sample errors are too optimistic. Since this construction does not depend on the point
+model, every predictor is compared with the same uncertainty model.
+
+\subsection{Formation geometry for a group}\label{sec:geometry}
+\paragraph{Benefit per member.}
+Let $\eta_k$ be the fuel reduction of member $k\in g$ on the shared segment. The leader receives $\eta_k=0$; the $q$-th follower
+receives $b_q=\eta\gamma^{q-1}$. Which aircraft should lead?
+
+\begin{proposition}[Leader rule]\label{prop:order}
+Let $0=b_0\le b_{|g|-1}\le\dots\le b_1$ be the position benefits. The assignment of aircraft to positions that maximises the total
+benefit $\sum_{k\in g}c_k\eta_k$ lets the aircraft with the \emph{smallest} burn $c_k$ lead and assigns the follower positions
+$1,2,\dots$ in order of \emph{decreasing} burn.
+\end{proposition}
+\begin{proof}
+$\sum_k c_k\eta_k$ is the scalar product of the burn vector with a permutation of the benefit vector $(b_0,\dots,b_{|g|-1})$. By the
+rearrangement inequality~\cite{hardy1934} the scalar product of two sequences is maximised when both are sorted in the same order.
+Hence the largest burn is paired with the largest benefit $b_1$ and the smallest burn with $b_0=0$, i.e.\ it leads.
+\end{proof}
+With $\gamma=1$ all followers receive $\eta$ and only the choice of the leader matters. With \emph{leader rotation} the members take
+turns at the front, and each receives the mean benefit $\bar\eta=\frac1{|g|}\sum_{q=1}^{|g|-1}\eta\gamma^{q-1}$. This is fairer
+between airlines but, by \cref{prop:order}, never better in total. The proposition is verified by enumerating all orders in the test
+suite.
+
+\paragraph{Join and split points.}
+Each member flies $O_k\to J$ alone, $J\to S$ in formation and $S\to D_k$ alone. If all members join, the fuel of the group is
+\begin{align}
+\min_{J,S}\quad & F_g(J,S)=\sum_{k\in g}c_k\big(d(O_k,J)+d(S,D_k)\big)+w_g\,d(J,S),
+\qquad w_g=\sum_{k\in g}c_k(1-\eta_k), \label{eq:socp}\\
+\text{s.t.}\quad & d(O_k,J)+d(J,S)+d(S,D_k)\le(1+\delta)\,d(O_k,D_k)\qquad\forall k\in g. \label{eq:detour}
+\end{align}
+$w_g$ is the fuel per kilometre of the whole formation after the benefits are subtracted. The constraint applies to \emph{each}
+member separately, so no airline has to make a long detour just so that the others save fuel. The planned saving is
+\begin{equation}
+\Delta_g=\sum_{k\in g}c_k\,d(O_k,D_k)-F_g(J^\star,S^\star).
+\end{equation}
+
+\begin{proposition}[Convexity]\label{prop:convex}
+If $d$ is a Euclidean norm, \eqref{eq:socp}--\eqref{eq:detour} is a second-order cone program. In particular it is convex, and
+every local minimum is global.
+\end{proposition}
+\begin{proof}
+Each term $\|O_k-J\|$, $\|S-D_k\|$, $\|J-S\|$ is a norm of an affine function of $(J,S)$, hence convex. The weights $c_k$ and $w_g$
+are non-negative because $\eta_k\le1$, so $F_g$ is a non-negative combination of convex functions. Each constraint function is a
+sum of such norms, so the feasible set is an intersection of convex sublevel sets. Introducing epigraph variables
+$t\ge\|O_k-J\|$ etc.\ turns every term into a second-order cone constraint with a linear objective.
+\end{proof}
+On the sphere, $d$ is the great-circle distance and the problem is no longer exactly convex. \Cref{sec:chord} explains how we
+obtain a convex surrogate.
+
+\paragraph{Closed-form solution for symmetric parallel routes.}
+Consider two identical aircraft ($c_1=c_2=c$) on parallel routes from $(0,\pm h/2)$ to $(\ell,\pm h/2)$ in the plane. By symmetry
+$J=(a,0)$ and $S=(\ell-a,0)$. Each aircraft flies two legs of length $\sqrt{a^2+h^2/4}$, and $w_g=c+c(1-\eta)=c(2-\eta)$. Thus
+\begin{gather*}
+F(a)=4c\sqrt{a^2+h^2/4}+c(2-\eta)(\ell-2a),\qquad
+F'(a)=\frac{4c\,a}{\sqrt{a^2+h^2/4}}-2c(2-\eta)=0\\
+\Longleftrightarrow\qquad
+\cos\theta=\frac{a}{\sqrt{a^2+h^2/4}}=1-\frac{\eta}{2},
+\end{gather*}
+where $\theta$ is the angle between the joining leg and the route. The optimal merge angle is independent of $h$ and $\ell$
+(as long as $2a\le\ell$), like the angle of refraction in optics. For $\eta=7\%$, $\theta=15.2^\circ$. \Cref{fig:closedform} compares
+the formula with our solver.
+
+\paragraph{Identical routes.}
+If all members share origin and destination, $J=O$ and $S=D$ are optimal, and
+$\Delta_g=\eta\,d(O,D)\sum_{k\neq\text{leader}}c_k$; for three aircraft $\Delta_g=\eta\,d\,(c_2+c_3)$.
+
+\subsection{Planned timing: departure slots}\label{sec:timing}
+The members must reach $J$ at the same time. At planning time only the predicted ready times $\hat r_k=s_k+\hat\varepsilon_k$ are
+known. With the flight time to the join point $\tau_k=d(O_k,J)/v$, the planned meeting time is set by the last aircraft, which flies
+at nominal speed:
+\begin{equation}
+T_g=\max_{k\in g}\big(\hat r_k+\tau_k\big).
+\end{equation}
+Every other member is held on the ground, which costs no fuel:
+\begin{equation}
+h_k=T_g-\hat r_k-\tau_k\ \ge0,\qquad \text{slot}_k=T_g-\tau_k.
+\end{equation}
+A group is feasible for planning if
+\begin{equation}
+\max_{k\in g}h_k\le H,\qquad
+\hat\Delta^{\text{arr}}_k=\Big(T_g+\frac{d(J,S)+d(S,D_k)}{v}\Big)-\Big(\hat r_k+\frac{d(O_k,D_k)}{v}\Big)\le\bar D\quad\forall k\in g,
+\label{eq:timefeas}
+\end{equation}
+i.e.\ no member is held for more than $H$ minutes and no arrival is more than $\bar D$ minutes later than it would be flying alone
+and direct. We do \emph{not} plan with speed changes or loitering because they cost fuel and a ground hold does not; they are kept
+in reserve to deal with forecast errors.
+
+\subsection{Execution under the true delays: recourse}\label{sec:exec}
+\paragraph{Departure.}
+On the day of operation the true delay $\varepsilon_k$ becomes known. An aircraft cannot leave before its slot:
+\begin{equation}
+\text{dep}_k=\max\big(\text{slot}_k,\ s_k+\varepsilon_k\big).
+\end{equation}
+So a planned hold works as a buffer. An aircraft that is up to $h_k$ minutes later than predicted still leaves at its slot, and
+nothing changes. If the forecast is too \emph{high}, the aircraft just waits; if it is too \emph{low}, the aircraft is late at the
+rendezvous. Because of this asymmetry, higher quantile forecasts can lead to better decisions (E5).
+
+\paragraph{Arrival window.}
+By flying up to $\sigma$ faster or slower and by loitering for up to $L$ minutes, member $k$ can reach $J$ at any time in
+\begin{equation}
+W_k=[\text{lo}_k,\text{hi}_k]=\Big[\text{dep}_k+\frac{\tau_k}{1+\sigma},\ \ \text{dep}_k+\frac{\tau_k}{1-\sigma}+L\Big].
+\end{equation}
+
+\paragraph{Who forms.}
+The formation consists of the largest subset $A\subseteq g$ of members whose windows have a common point. If $|A|<2$ there is no
+formation.
+\begin{lemma}\label{lem:overlap}
+For intervals $W_k=[\text{lo}_k,\text{hi}_k]$, the maximum number of intervals containing a common point is attained at one of the
+left end points $\text{lo}_k$.
+\end{lemma}
+\begin{proof}
+Let $t$ be a point contained in a maximum set $A$ of intervals and $t'=\max_{k\in A}\text{lo}_k\le t$. For every $k\in A$,
+$\text{lo}_k\le t'\le t\le\text{hi}_k$, so $t'$ is contained in all intervals of $A$, and $t'$ is a left end point.
+\end{proof}
+The lemma reduces the search to $|g|$ candidate times, which is vectorised over groups and scenarios. The members of $A$ meet as
+close to the planned time as possible:
+$t^\star=\operatorname{clip}\big(T_g,\ \max_{k\in A}\text{lo}_k,\ \min_{k\in A}\text{hi}_k\big)$.
+
+\paragraph{Fuel.}
+Let $1+\varsigma_k$ be the speed factor needed to arrive at $t^\star$ (within $\pm\sigma$) and $\ell_k$ the loiter time. Member
+$k\in A$ burns
+\begin{equation}
+\text{fuel}_k=c_k\Big[d(O_k,J)(1+\kappa\varsigma_k^2)+\rho\,v\,\ell_k+(1-\eta_k^A)\,d(J,S)+d(S,D_k)\Big],
+\end{equation}
+where the benefits $\eta^A$ are re-assigned within $A$ by \cref{prop:order} (if the planned leader is missing, the smallest burner
+present leads). A member $k\notin A$ has already flown towards $J$ and continues directly to its destination:
+$\text{fuel}_k=c_k\,[d(O_k,J)+d(J,D_k)]$, so it pays for the detour and gets no benefit.
+
+\paragraph{Realised saving.}
+For a scenario $r$ of forecast errors, the realised net saving of group $g$ is
+\begin{equation}
+S_g(r)=\sum_{k\in g}c_k\,d(O_k,D_k)-\sum_{k\in g}\text{fuel}_k(r)
+-\omega\sum_{k\in g}\big[\text{arr}_k(r)-\text{arr}^{\text{solo}}_k(r)\big]^+-\pi\,\mathbb 1\{|A(r)|<|g|\}.
+\label{eq:Sg}
+\end{equation}
+With the defaults $\omega=\pi=0$, $S_g$ is pure fuel. It can be negative when the rendezvous fails.
+
+\subsection{Valuing a group: decision under uncertainty}\label{sec:valuation}
+The selection needs one number per candidate group. We compare four planners:
+\begin{align}
+v_g^{\text{det}}&=S_g(0) && \text{deterministic: the forecast is assumed exact,}\\
+v_g^{\text{exp}}&=\E[S_g(r)]\approx\frac1N\sum_{n=1}^N S_g\big(r^{(n)}\big) && \text{expected value over the error scenarios,}\\
+v_g^{\lambda}&=\E[S_g]-\lambda\operatorname{Std}[S_g] && \text{mean--risk (risk-averse),}
+\end{align}
+and the \emph{oracle}, which applies the deterministic rule to the true delays ($\hat\varepsilon=\varepsilon$). The oracle cannot
+be used in practice, but it gives an upper bound, and the gap between it and a planner is the value of perfect delay information.
+
+\begin{remark}[Stochastic-programming view]
+The planner is a two-stage stochastic program. First-stage decisions are made before the delays are revealed: the selection $x$,
+the geometry and the slots. The second stage is the recourse in \cref{sec:exec}. The expected-value planner is a sample-average
+approximation of the expected second-stage value of each group, with the slots fixed by the forecast rule. The deterministic
+planner replaces the random error by its forecast value $0$. It knows nothing about the spread of the errors, so it cannot tell a
+reliable group from an unreliable one (\cref{fig:scen}).
+\end{remark}
+
+\subsection{Selecting the formations: integer programming}\label{sec:selection}
+Let $\G$ be the candidate groups that satisfy \eqref{eq:detour} and \eqref{eq:timefeas} and have $v_g>0$, and let $x_g\in\{0,1\}$
+indicate that group $g$ is flown:
+\begin{align}
+\max_x\quad & \sum_{g\in\G}v_g\,x_g \label{eq:setpack}\\
+\text{s.t.}\quad & \sum_{g\ni i}x_g\le1 && \forall i\in\F && \text{(each flight in at most one formation)} \nonumber\\
+& x_g+x_h\le1 && \forall (g,h)\in\C && \text{(separation)} \nonumber\\
+& x_g\in\{0,1\} && \forall g\in\G. \nonumber
+\end{align}
+The conflict set contains every pair of disjoint groups whose rendezvous are close in space \emph{and} time:
+\begin{equation}
+\C=\big\{(g,h):\ g\cap h=\emptyset,\ d(J_g,J_h)\le r_{\text{sep}},\ |T_g-T_h|\le t_{\text{sep}}\big\}.
+\end{equation}
+Pairs of groups that share a flight are already excluded by the first constraint. Spacing \emph{inside} a formation is handled by
+formation-flight procedures and is not modelled.
+
+\paragraph{Complexity.}
+For $K_{\max}=2$ and $\C=\emptyset$, \eqref{eq:setpack} is a maximum-weight matching problem on the graph whose vertices are flights
+and whose edges are candidate pairs; it is solvable in polynomial time by Edmonds' blossom algorithm~\cite{edmonds1965}. For
+$K_{\max}\ge3$ it is weighted set packing, which is NP-hard. The conflict constraints add an independent-set structure.
+
+\subsection{Model v1 as a special case}\label{sec:v1}
+Our first model (v1) used pairs only, planar distances in an equirectangular projection, ground holds that were \emph{added} to the
+actual ready time ($\text{dep}_k=s_k+\varepsilon_k+h_k$), a fixed timing tolerance of 10 minutes
+($W_k=[\text{arr}_k,\text{arr}_k+10]$, with a fuel cost per minute of absorbed error) and no separation constraints. Model v2 reduces
+to v1 exactly when $K_{\max}=2$, $d$ is planar, the v1 timing rule is used and $\C=\emptyset$. In the code this is the parameter set
+\texttt{LEGACY}; a test checks that it reproduces v1. The ablation study (E6) adds the v2 components one by one.

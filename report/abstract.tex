@@ -1,0 +1,23 @@
+\begin{abstract}
+\noindent
+An aircraft flying in the upwash behind the wingtip of another aircraft needs less thrust, which is also why migratory birds fly
+in a V. In flight tests the trailing aircraft saved about 7\% fuel. To use this in airline operations one has to decide which
+flights fly together, where they join and separate, and when each aircraft departs so that they actually meet. The last part
+depends on departure delays, which are unknown when the plan is made.
+
+We model the problem as a two-stage \emph{prediction-then-optimisation} pipeline. Stage~1 predicts the departure delay of every
+flight with supervised learning (linear regression and gradient boosting with squared, absolute and pinball losses) and estimates a
+calibrated, heteroscedastic distribution of the forecast error. Stage~2 (i) solves a convex second-order cone program for the join
+and split points of every candidate formation of two or three aircraft on great-circle routes, (ii) assigns departure slots,
+(iii) values each formation by Monte-Carlo simulation of the recourse (speed control and loitering) under 300 error scenarios, and
+(iv) selects the formations with a set-packing integer program with air-traffic separation constraints.
+
+On five synthetic evaluation days with 400 transatlantic flights each, the plan realises a net saving of 3.39\% of all fuel
+($\pm0.06$, 95\% CI), against 3.98\% with perfect delay information and 1.69\% when delays are ignored. With delay prediction, 83\% of
+the planned formations actually form, compared with 32\% without it. The most accurate forecast does not give the best decision. A
+0.9-quantile forecast has a 52\% higher RMSE but saves $0.42\pm0.09$ percentage points more fuel, although aircraft arrive about 12
+minutes later. The median forecast has the best MAE and still leads to significantly worse decisions than the mean. In an ablation
+study, most of the improvement over our first model comes from realistic departure-slot timing and from formations of three
+aircraft. We leave real delay data and wind-optimal routing for future work.
+\end{abstract}
+
